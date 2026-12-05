@@ -111,8 +111,8 @@ router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
   }
 });
 
-// GET /api/media/:filename — serve a media or avatar file
-router.get('/:filename', async (req, res) => {
+// GET /api/media/:filename — serve a media or avatar file (authenticated)
+router.get('/:filename', requireAuth, async (req, res) => {
   try {
     const { filename } = req.params;
 
@@ -164,8 +164,9 @@ router.get('/:filename', async (req, res) => {
     const range = req.headers.range;
     const isDownload = req.query.download === 'true';
 
-    const downloadFilename = (req.query.filename && !req.query.filename.includes('/') && !req.query.filename.includes('\\'))
-      ? req.query.filename
+    const rawName = typeof req.query.filename === 'string' ? req.query.filename.replace(/["\r\n]/g, '').trim() : '';
+    const downloadFilename = (rawName && !rawName.includes('/') && !rawName.includes('\\'))
+      ? rawName
       : `chat-media.${ext}`;
 
     // For file downloads: always return full file with 200 OK and explicit attachment headers
@@ -176,6 +177,7 @@ router.get('/:filename', async (req, res) => {
         'Content-Type': contentType,
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
         'Content-Disposition': `attachment; filename="${downloadFilename}"; filename*=UTF-8''${encodeURIComponent(downloadFilename)}`,
       });
       return fs.createReadStream(filePath).pipe(res);

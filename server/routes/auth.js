@@ -11,10 +11,11 @@ const { saveFile, isCloudinary } = require('../services/storageService');
 
 const router = express.Router();
 
-// Rate limit: max login attempts per 15 minutes per IP
+// Rate limit: max failed login attempts per 15 minutes per IP
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: process.env.NODE_ENV === 'production' ? 30 : 500,
+  max: process.env.NODE_ENV === 'production' ? 15 : 500,
+  skipSuccessfulRequests: true,
   message: { error: 'Too many login attempts. Please try again in 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false,

@@ -59,6 +59,10 @@ app.use(cors({
 // ─── General Middleware ───────────────────────────────────────────────────────
 
 app.use(compression()); // Gzip/Brotli payload compression for fast responses
+app.use((req, res, next) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  next();
+});
 app.use(morgan(isProduction ? 'combined' : 'dev'));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));

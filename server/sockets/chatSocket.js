@@ -465,8 +465,10 @@ function initChatSocket(io) {
     // ─── Theme & Wallpaper Sync ────────────────────────────────────────────────
     socket.on('update_theme', async (data) => {
       try {
-        if (!data || !data.theme || !data.motion) return;
-        const { theme, motion } = data;
+        if (!data || typeof data.theme !== 'string' || typeof data.motion !== 'string') return;
+        const theme = data.theme.trim();
+        const motion = data.motion.trim();
+        if (!theme || !motion || theme.length > 40 || motion.length > 40) return;
 
         // Persist theme to database for all users so newly logging in users get it
         await User.updateMany({}, { currentTheme: theme, currentMotion: motion });

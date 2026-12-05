@@ -543,14 +543,15 @@ function renderMessage(msg, position = 'append', container = null) {
   if (msg.type === 'text') {
     bubbleContent = `<div class="message-bubble">${escapeHtml(msg.text)}</div>`;
   } else if (msg.type === 'image') {
-    if (msg.mediaDeleted) {
+    const safeUrl = sanitizeMediaUrl(msg.mediaUrl);
+    if (msg.mediaDeleted || !safeUrl) {
       bubbleContent = `<div class="image-expired-notice">📷 Photo expired and was deleted</div>`;
     } else {
       bubbleContent = `
         <div class="image-message message-bubble" style="padding:4px;"
-             onclick="UI.openImageModal('${msg.mediaUrl}', 'photo.jpg')"
+             onclick="UI.openImageModal('${safeUrl}', 'photo.jpg')"
              role="button" tabindex="0" aria-label="View photo">
-          <img src="${msg.mediaUrl}" alt="Sent photo" loading="lazy"
+          <img src="${safeUrl}" alt="Sent photo" loading="lazy"
                onerror="this.parentElement.outerHTML='<div class=\\'image-expired-notice\\'>📷 Photo expired</div>'" />
           <div class="image-overlay-badge">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
@@ -558,25 +559,26 @@ function renderMessage(msg, position = 'append', container = null) {
         </div>`;
     }
   } else if (msg.type === 'video') {
-    if (msg.mediaDeleted) {
+    const safeUrl = sanitizeMediaUrl(msg.mediaUrl);
+    if (msg.mediaDeleted || !safeUrl) {
       bubbleContent = `<div class="image-expired-notice">🎥 Video expired and was deleted</div>`;
     } else {
-      const isMp4 = (msg.mimeType && msg.mimeType.includes('mp4')) || (msg.mediaUrl && msg.mediaUrl.toLowerCase().endsWith('.mp4'));
+      const isMp4 = (msg.mimeType && msg.mimeType.includes('mp4')) || safeUrl.toLowerCase().endsWith('.mp4');
       const ext = isMp4 ? 'mp4' : 'webm';
       const durBadge = msg.duration ? `<span class="video-duration-badge">▶ ${UI.formatDuration(msg.duration)}</span>` : '';
       bubbleContent = `
         <div class="video-message message-bubble" style="padding:4px;">
           <div class="video-player-wrapper">
-            <video controls playsinline preload="metadata" src="${msg.mediaUrl}" class="chat-inline-video"
+            <video controls playsinline preload="metadata" src="${safeUrl}" class="chat-inline-video"
                    onerror="this.parentElement.outerHTML='<div class=\\'image-expired-notice\\'>🎥 Video expired</div>'"></video>
             ${durBadge}
           </div>
           <div class="video-action-bar">
-            <button class="video-btn-fullscreen" onclick="UI.openVideoModal('${msg.mediaUrl}', 'chat-video.${ext}')" type="button" title="Full Screen">
+            <button class="video-btn-fullscreen" onclick="UI.openVideoModal('${safeUrl}', 'chat-video.${ext}')" type="button" title="Full Screen">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
               <span>Expand</span>
             </button>
-            <a class="video-btn-download" href="${msg.mediaUrl}?download=true&filename=chat-video.${ext}" download="chat-video.${ext}" target="_blank" rel="noopener noreferrer" title="Download video" aria-label="Download video">
+            <a class="video-btn-download" href="${safeUrl}?download=true&filename=chat-video.${ext}" download="chat-video.${ext}" target="_blank" rel="noopener noreferrer" title="Download video" aria-label="Download video">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
               <span>Download</span>
             </a>
@@ -584,14 +586,15 @@ function renderMessage(msg, position = 'append', container = null) {
         </div>`;
     }
   } else if (msg.type === 'audio') {
-    if (msg.mediaDeleted) {
+    const safeUrl = sanitizeMediaUrl(msg.mediaUrl);
+    if (msg.mediaDeleted || !safeUrl) {
       bubbleContent = `<div class="image-expired-notice">🎙️ Voice message expired and was deleted</div>`;
     } else {
       bubbleContent = `
         <div class="audio-message message-bubble" id="audio-container-${msg._id}">
-          <audio controls preload="auto" src="${msg.mediaUrl}" class="chat-audio-player"></audio>
+          <audio controls preload="auto" src="${safeUrl}" class="chat-audio-player"></audio>
           <button class="audio-speed-btn" onclick="toggleAudioSpeed(this)" type="button" title="Audio Speed">1x</button>
-          <a class="audio-download-btn" href="${msg.mediaUrl}?download=true" download="voice-message" title="Download" aria-label="Download voice message">
+          <a class="audio-download-btn" href="${safeUrl}?download=true" download="voice-message" title="Download" aria-label="Download voice message">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           </a>
         </div>`;
@@ -2478,6 +2481,21 @@ function escapeHtml(str) {
   const div = document.createElement('div');
   div.textContent = str;
   return div.innerHTML;
+}
+
+function sanitizeMediaUrl(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || /[\s"'<>\\]/.test(trimmed)) return '';
+  if (
+    trimmed.startsWith('/api/media/') ||
+    trimmed.startsWith('https://res.cloudinary.com/') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('data:image/')
+  ) {
+    return trimmed;
+  }
+  return '';
 }
 
 

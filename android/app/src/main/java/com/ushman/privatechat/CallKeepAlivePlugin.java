@@ -4,10 +4,7 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
-import android.os.PowerManager;
-import android.provider.Settings;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -65,23 +62,5 @@ public class CallKeepAlivePlugin extends Plugin {
         JSObject res = new JSObject();
         res.put("stopped", true);
         call.resolve(res);
-    }
-
-    @PluginMethod
-    public void requestBatteryOptimizationExemption(PluginCall call) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                Context context = getContext();
-                PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-                String pkg = context.getPackageName();
-                if (pm != null && !pm.isIgnoringBatteryOptimizations(pkg)) {
-                    Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                    intent.setData(Uri.parse("package:" + pkg));
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    context.startActivity(intent);
-                }
-            }
-        } catch (Exception ignored) {}
-        call.resolve();
     }
 }

@@ -6,8 +6,7 @@
     "url": "https://my-chat-app-87ys.onrender.com",
     "cleartext": false,
     "allowNavigation": [
-      "my-chat-app-87ys.onrender.com",
-      "*.onrender.com"
+      "my-chat-app-87ys.onrender.com"
     ]
   },
   "android": {
