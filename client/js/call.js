@@ -397,11 +397,38 @@
     }
   }
 
+  // ─── Native Android APK Foreground Service Bridge (No-op in browsers) ────────
+  function getNativeCallPlugin() {
+    return window.Capacitor?.Plugins?.CallKeepAlive || null;
+  }
+
+  function startNativeCallKeepAlive(partnerName, type) {
+    try {
+      const plugin = getNativeCallPlugin();
+      if (plugin && typeof plugin.start === 'function') {
+        plugin.start({
+          partnerName: partnerName || 'Partner',
+          callType: type || 'audio',
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function stopNativeCallKeepAlive() {
+    try {
+      const plugin = getNativeCallPlugin();
+      if (plugin && typeof plugin.stop === 'function') {
+        plugin.stop().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
   // ─── Ongoing Active Call System Notification (WhatsApp Style) ──────────────
   let lastOngoingNotifTime = 0;
 
   function showOngoingCallNotification(duration) {
     if (callState !== 'connected') return;
+    if (getNativeCallPlugin()) return; // Native CallForegroundService already shows ongoing call notification
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
     const partner = getPartnerInfo();
@@ -1417,6 +1444,8 @@
     startAudioKeepAlive();
     // Update Android MediaSession for background calling notification
     updateMediaSession(partner);
+    // Start native Android Foreground Service + WakeLock + WifiLock (when running in APK)
+    startNativeCallKeepAlive(partner?.displayName, callType);
     // Request Screen Wake Lock
     requestWakeLock();
 
@@ -1902,6 +1931,7 @@
   // ─── Teardown & Reset ───────────────────────────────────────────────────────
 
   function cleanupCallState() {
+    stopNativeCallKeepAlive();
     dismissIncomingCallNotification();
     dismissOngoingCallNotification();
     callState = 'idle';

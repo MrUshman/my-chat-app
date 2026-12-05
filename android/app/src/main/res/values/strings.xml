@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Private Chat</string>
+    <string name="title_activity_main">Private Chat</string>
+    <string name="package_name">com.ushman.privatechat</string>
+    <string name="custom_url_scheme">com.ushman.privatechat</string>
+</resources>
