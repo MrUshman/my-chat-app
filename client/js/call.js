@@ -526,6 +526,11 @@
       view.setUint16(34, 16, true);
       writeString(36, 'data');
       view.setUint32(40, byteLength, true);
+      // Alternating +/-2 LSB dither (~ -84 dBFS, completely inaudible) so Android/Chrome
+      // never classifies the stream as digital silence and suspends background audio focus.
+      for (let i = 0; i < numSamples; i++) {
+        view.setInt16(44 + i * 2, (i & 1) ? 2 : -2, true);
+      }
       const blob = new Blob([buffer], { type: 'audio/wav' });
       return URL.createObjectURL(blob);
     } catch (e) {
@@ -539,8 +544,10 @@
       bgKeepAliveAudio.src = silentAudioBlobUrl;
     }
     bgKeepAliveAudio.loop = true;
+    bgKeepAliveAudio.playsInline = true;
+    bgKeepAliveAudio.volume = 0.2;
     bgKeepAliveAudio.addEventListener('pause', () => {
-      if (callState === 'connected' && bgKeepAliveAudio.paused) {
+      if (callState !== 'idle' && bgKeepAliveAudio.paused) {
         bgKeepAliveAudio.play().catch(() => {});
       }
     });
@@ -556,6 +563,11 @@
       if (!AudioCtx) return;
       if (!keepAliveAudioCtx || keepAliveAudioCtx.state === 'closed') {
         keepAliveAudioCtx = new AudioCtx();
+        keepAliveAudioCtx.onstatechange = () => {
+          if (callState !== 'idle' && keepAliveAudioCtx && keepAliveAudioCtx.state === 'suspended') {
+            keepAliveAudioCtx.resume().catch(() => {});
+          }
+        };
       }
       if (keepAliveAudioCtx.state === 'suspended') {
         keepAliveAudioCtx.resume().catch(() => {});
@@ -1067,6 +1079,11 @@
     callState = 'calling';
     if (outgoingCallModal) showModal(outgoingCallModal);
     playDialTone();
+    // Unlock background audio keep-alive on user gesture in case screen locks while ringing
+    if (bgKeepAliveAudio && bgKeepAliveAudio.paused) {
+      bgKeepAliveAudio.play().catch(() => {});
+    }
+    startAudioKeepAlive();
 
     try {
       await acquireLocalStream(type);
@@ -1211,6 +1228,11 @@
     stopAllTones();
     dismissIncomingCallNotification();
     if (incomingCallTimeout) clearTimeout(incomingCallTimeout);
+    // Unlock background audio keep-alive directly inside user tap gesture
+    if (bgKeepAliveAudio && bgKeepAliveAudio.paused) {
+      bgKeepAliveAudio.play().catch(() => {});
+    }
+    startAudioKeepAlive();
 
     try {
       await acquireLocalStream(callType);
@@ -1384,6 +1406,27 @@
   // ─── Video Stream Assignment & Tap-to-Swap (WhatsApp Style) ────────────────
   function applyVideoStreamsToPlayers() {
     if (callType !== 'video') return;
+
+    // When screen is off / app is hidden, Android/iOS pauses <video> elements.
+    // Route partner audio through remoteAudioPlayer so voice never cuts out!
+    if (document.hidden && callState === 'connected') {
+      if (remoteVideoPlayer) {
+        remoteVideoPlayer.muted = true;
+      }
+      const bgAudioSource = remoteAudioStream || remoteStream;
+      if (remoteAudioPlayer && bgAudioSource) {
+        if (remoteAudioPlayer.srcObject !== bgAudioSource) {
+          remoteAudioPlayer.srcObject = bgAudioSource;
+        }
+        remoteAudioPlayer.muted = false;
+        remoteAudioPlayer.volume = isSpeakerMode ? 1.0 : 0.45;
+        remoteAudioPlayer.playsInline = true;
+        if (remoteAudioPlayer.paused) {
+          remoteAudioPlayer.play().catch(() => {});
+        }
+      }
+      return;
+    }
 
     if (!isVideoSwapped) {
       // Normal Mode: Partner is Full Screen with unified Audio+Video for Lip-Sync
@@ -1630,11 +1673,16 @@
         // Critical for Android Chrome: Register play & pause handlers so OS grants persistent foreground audio focus
         navigator.mediaSession.setActionHandler('play', () => {
           if (bgKeepAliveAudio && bgKeepAliveAudio.paused) bgKeepAliveAudio.play().catch(() => {});
-          if (remoteAudioPlayer && remoteAudioPlayer.paused) remoteAudioPlayer.play().catch(() => {});
+          if (remoteAudioPlayer && remoteAudioPlayer.paused && (callType === 'audio' || isVideoSwapped || document.hidden)) {
+            remoteAudioPlayer.play().catch(() => {});
+          }
           if (keepAliveAudioCtx && keepAliveAudioCtx.state === 'suspended') keepAliveAudioCtx.resume().catch(() => {});
         });
         navigator.mediaSession.setActionHandler('pause', () => {
           if (bgKeepAliveAudio && bgKeepAliveAudio.paused) bgKeepAliveAudio.play().catch(() => {});
+          if (remoteAudioPlayer && remoteAudioPlayer.paused && (callType === 'audio' || isVideoSwapped || document.hidden)) {
+            remoteAudioPlayer.play().catch(() => {});
+          }
         });
         navigator.mediaSession.setActionHandler('hangup', () => {
           endCall(true);
@@ -1659,7 +1707,11 @@
   async function requestWakeLock() {
     if ('wakeLock' in navigator) {
       try {
+        if (wakeLock && !wakeLock.released) return;
         wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => {
+          wakeLock = null;
+        });
       } catch (e) {}
     }
   }
@@ -2183,7 +2235,7 @@
     lastPacketsLost = 0;
 
     statsMonitorInterval = setInterval(async () => {
-      if (!pc || pc.connectionState !== 'connected' || callState !== 'connected') {
+      if (!pc || pc.connectionState !== 'connected' || callState !== 'connected' || document.hidden) {
         return;
       }
 
@@ -2566,7 +2618,7 @@
     // Audio Playback Watchdog: Auto-resume audio if browser pauses it
     if (remoteAudioPlayer) {
       remoteAudioPlayer.addEventListener('pause', () => {
-        if (callState === 'connected' && remoteAudioPlayer.paused && (callType === 'audio' || isVideoSwapped)) {
+        if (callState === 'connected' && remoteAudioPlayer.paused && (callType === 'audio' || isVideoSwapped || document.hidden)) {
           remoteAudioPlayer.play().catch(() => {});
         }
       });
@@ -2595,6 +2647,51 @@
     registerSocketEvents();
   }
 
+  // Re-acquire mic or camera track if mobile OS ended hardware capture while screen was locked
+  async function recoverMediaTracksOnWake() {
+    if (!localStream || !peerConnection || callState !== 'connected') return;
+    try {
+      const audioTrack = localStream.getAudioTracks()[0];
+      const needAudio = !audioTrack || audioTrack.readyState === 'ended';
+      const videoTrack = localStream.getVideoTracks()[0];
+      const needVideo = callType === 'video' && (!videoTrack || videoTrack.readyState === 'ended');
+
+      if (!needAudio && !needVideo) return;
+
+      const freshStream = await navigator.mediaDevices.getUserMedia({
+        audio: needAudio ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false,
+        video: needVideo ? getVideoConstraints() : false,
+      });
+
+      const senders = peerConnection.getSenders();
+      if (needAudio) {
+        const newAudio = freshStream.getAudioTracks()[0];
+        if (newAudio) {
+          if ('contentHint' in newAudio) newAudio.contentHint = 'speech';
+          newAudio.enabled = !callToggleMicBtn?.classList.contains('btn-muted');
+          const audioSender = senders.find((s) => s.track && s.track.kind === 'audio');
+          if (audioSender) await audioSender.replaceTrack(newAudio);
+          if (audioTrack) localStream.removeTrack(audioTrack);
+          localStream.addTrack(newAudio);
+        }
+      }
+      if (needVideo) {
+        const newVideo = freshStream.getVideoTracks()[0];
+        if (newVideo) {
+          if ('contentHint' in newVideo) newVideo.contentHint = 'motion';
+          newVideo.enabled = !callToggleVideoBtn?.classList.contains('btn-muted');
+          const videoSender = senders.find((s) => s.track && s.track.kind === 'video');
+          if (videoSender) await videoSender.replaceTrack(newVideo);
+          if (videoTrack) localStream.removeTrack(videoTrack);
+          localStream.addTrack(newVideo);
+        }
+      }
+      applyVideoStreamsToPlayers();
+    } catch (err) {
+      console.warn('Media track recovery on wake failed:', err);
+    }
+  }
+
   // ─── Background Visibility Change Handler ───────────────────────────────────
   function handleVisibilityChange() {
     if (callState !== 'connected') return;
@@ -2608,18 +2705,28 @@
       if (bgKeepAliveAudio && bgKeepAliveAudio.paused) {
         bgKeepAliveAudio.play().catch(() => {});
       }
-      if (remoteAudioPlayer && remoteAudioPlayer.paused && (callType === 'audio' || isVideoSwapped)) {
-        remoteAudioPlayer.play().catch(() => {});
-      }
 
-      // In video calls: Android suspends camera in background.
-      // Temporarily mute local video track to save 100% cellular bandwidth for mic!
-      if (callType === 'video' && localStream) {
-        const videoTrack = localStream.getVideoTracks()[0];
-        if (videoTrack) {
-          videoTrack.enabled = false;
+      // Route partner audio via <audio> element even during video calls,
+      // because mobile OSes suspend <video> decoding when the screen turns off.
+      if (callType === 'video') {
+        applyVideoStreamsToPlayers();
+        if (localStream) {
+          const videoTrack = localStream.getVideoTracks()[0];
+          if (videoTrack) {
+            videoTrack.enabled = false;
+          }
+        }
+      } else if (remoteAudioPlayer && remoteStream) {
+        if (remoteAudioPlayer.srcObject !== remoteStream) {
+          remoteAudioPlayer.srcObject = remoteStream;
+        }
+        remoteAudioPlayer.muted = false;
+        remoteAudioPlayer.volume = isSpeakerMode ? 1.0 : 0.45;
+        if (remoteAudioPlayer.paused) {
+          remoteAudioPlayer.play().catch(() => {});
         }
       }
+
       // Ensure microphone track remains 100% active
       if (localStream) {
         const audioTrack = localStream.getAudioTracks()[0];
@@ -2634,27 +2741,37 @@
     } else {
       console.log('📱 App returned to foreground - restoring video display');
       dismissOngoingCallNotification();
+      requestWakeLock();
+
       if (keepAliveAudioCtx && keepAliveAudioCtx.state === 'suspended') {
         keepAliveAudioCtx.resume().catch(() => {});
       }
       if (bgKeepAliveAudio && bgKeepAliveAudio.paused) {
         bgKeepAliveAudio.play().catch(() => {});
       }
+
+      if (window.ChatSocket?.rawSocket?.disconnected) {
+        try { window.ChatSocket.rawSocket.connect(); } catch (_) {}
+      }
+
+      if (peerConnection && (peerConnection.iceConnectionState === 'disconnected' || peerConnection.iceConnectionState === 'failed' || peerConnection.connectionState === 'failed')) {
+        triggerIceRestart('screen unlocked');
+      }
+
       if (callType === 'video' && localStream) {
         const videoTrack = localStream.getVideoTracks()[0];
         if (videoTrack && !callToggleVideoBtn?.classList.contains('btn-muted')) {
           videoTrack.enabled = true;
         }
-        if (localVideoPlayer && localVideoPlayer.paused) {
-          localVideoPlayer.play().catch(() => {});
-        }
-        if (remoteVideoPlayer && remoteVideoPlayer.paused) {
-          remoteVideoPlayer.play().catch(() => {});
-        }
+        applyVideoStreamsToPlayers();
       }
       if (remoteAudioPlayer && remoteAudioPlayer.paused && (callType === 'audio' || isVideoSwapped)) {
         remoteAudioPlayer.play().catch(() => {});
       }
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'playing';
+      }
+      recoverMediaTracksOnWake();
     }
   }
 
