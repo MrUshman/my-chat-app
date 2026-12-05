@@ -526,10 +526,14 @@
       view.setUint16(34, 16, true);
       writeString(36, 'data');
       view.setUint32(40, byteLength, true);
-      // Alternating +/-2 LSB dither (~ -84 dBFS, completely inaudible) so Android/Chrome
-      // never classifies the stream as digital silence and suspends background audio focus.
+      // 20 Hz sub-bass sine wave at -46 dBFS (amplitude 160/32768):
+      // physically inaudible on phone speakers, yet above Chromium's IsAudible
+      // threshold (~ -50 dBFS) so the background renderer is not frozen after ~5s.
+      const freq = 20;
+      const amplitude = 160;
       for (let i = 0; i < numSamples; i++) {
-        view.setInt16(44 + i * 2, (i & 1) ? 2 : -2, true);
+        const sample = Math.round(amplitude * Math.sin((2 * Math.PI * freq * i) / sampleRate));
+        view.setInt16(44 + i * 2, sample, true);
       }
       const blob = new Blob([buffer], { type: 'audio/wav' });
       return URL.createObjectURL(blob);
@@ -545,7 +549,7 @@
     }
     bgKeepAliveAudio.loop = true;
     bgKeepAliveAudio.playsInline = true;
-    bgKeepAliveAudio.volume = 0.2;
+    bgKeepAliveAudio.volume = 1.0;
     bgKeepAliveAudio.addEventListener('pause', () => {
       if (callState !== 'idle' && bgKeepAliveAudio.paused) {
         bgKeepAliveAudio.play().catch(() => {});
@@ -961,6 +965,9 @@
 
         if (callType === 'audio') {
           if (remoteAudioPlayer) {
+            if (remoteAudioPlayer.hasAttribute('src')) {
+              remoteAudioPlayer.removeAttribute('src');
+            }
             if (remoteAudioPlayer.srcObject !== remoteStream) {
               remoteAudioPlayer.srcObject = remoteStream;
             }
@@ -1079,9 +1086,14 @@
     callState = 'calling';
     if (outgoingCallModal) showModal(outgoingCallModal);
     playDialTone();
-    // Unlock background audio keep-alive on user gesture in case screen locks while ringing
+    // Unlock background audio keep-alive & remoteAudioPlayer on user gesture in case screen locks while ringing
     if (bgKeepAliveAudio && bgKeepAliveAudio.paused) {
       bgKeepAliveAudio.play().catch(() => {});
+    }
+    if (remoteAudioPlayer && !remoteAudioPlayer.srcObject && silentAudioBlobUrl) {
+      remoteAudioPlayer.src = silentAudioBlobUrl;
+      remoteAudioPlayer.muted = true;
+      remoteAudioPlayer.play().catch(() => {});
     }
     startAudioKeepAlive();
 
@@ -1228,9 +1240,14 @@
     stopAllTones();
     dismissIncomingCallNotification();
     if (incomingCallTimeout) clearTimeout(incomingCallTimeout);
-    // Unlock background audio keep-alive directly inside user tap gesture
+    // Unlock background audio keep-alive & remoteAudioPlayer directly inside user tap gesture
     if (bgKeepAliveAudio && bgKeepAliveAudio.paused) {
       bgKeepAliveAudio.play().catch(() => {});
+    }
+    if (remoteAudioPlayer && !remoteAudioPlayer.srcObject && silentAudioBlobUrl) {
+      remoteAudioPlayer.src = silentAudioBlobUrl;
+      remoteAudioPlayer.muted = true;
+      remoteAudioPlayer.play().catch(() => {});
     }
     startAudioKeepAlive();
 
@@ -1348,6 +1365,12 @@
       activeCallModal.classList.toggle('video-mode', callType === 'video');
     }
 
+    // Reset temporary unlock src before attaching real remoteStream
+    if (remoteAudioPlayer && remoteAudioPlayer.src && !remoteAudioPlayer.srcObject) {
+      remoteAudioPlayer.pause();
+      remoteAudioPlayer.removeAttribute('src');
+    }
+
     if (callType === 'video') {
       if (callVideoContainer) callVideoContainer.style.display = 'block';
       if (callAudioContainer) callAudioContainer.style.display = 'none';
@@ -1415,6 +1438,9 @@
       }
       const bgAudioSource = remoteAudioStream || remoteStream;
       if (remoteAudioPlayer && bgAudioSource) {
+        if (remoteAudioPlayer.hasAttribute('src')) {
+          remoteAudioPlayer.removeAttribute('src');
+        }
         if (remoteAudioPlayer.srcObject !== bgAudioSource) {
           remoteAudioPlayer.srcObject = bgAudioSource;
         }
@@ -1659,13 +1685,19 @@
   function updateMediaSession(partner) {
     if ('mediaSession' in navigator) {
       try {
+        const artworkSrc192 = (partner?.profileImage && !partner.profileImage.startsWith('data:image/svg'))
+          ? partner.profileImage
+          : '/icons/icon-192.png';
+        const artworkSrc512 = (partner?.profileImage && !partner.profileImage.startsWith('data:image/svg'))
+          ? partner.profileImage
+          : '/icons/icon-512.png';
         navigator.mediaSession.metadata = new MediaMetadata({
           title: callType === 'video' ? '📹 WhatsApp Video Call' : '📞 WhatsApp Voice Call',
           artist: partner?.displayName || 'Partner',
           album: 'Ongoing Call • Background Active',
           artwork: [
-            { src: partner?.profileImage || createAvatarDataUrl(partner?.displayName), sizes: '192x192', type: 'image/png' },
-            { src: partner?.profileImage || createAvatarDataUrl(partner?.displayName), sizes: '512x512', type: 'image/png' },
+            { src: artworkSrc192, sizes: '192x192', type: 'image/png' },
+            { src: artworkSrc512, sizes: '512x512', type: 'image/png' },
           ],
         });
         navigator.mediaSession.playbackState = 'playing';
@@ -1937,7 +1969,11 @@
 
     if (localVideoPlayer) localVideoPlayer.srcObject = null;
     if (remoteVideoPlayer) remoteVideoPlayer.srcObject = null;
-    if (remoteAudioPlayer) remoteAudioPlayer.srcObject = null;
+    if (remoteAudioPlayer) {
+      remoteAudioPlayer.pause();
+      remoteAudioPlayer.srcObject = null;
+      remoteAudioPlayer.removeAttribute('src');
+    }
     if (floatingPipVideo) floatingPipVideo.srcObject = null;
 
     if (callSystemPipBtn) {
@@ -2708,7 +2744,13 @@
 
       // Route partner audio via <audio> element even during video calls,
       // because mobile OSes suspend <video> decoding when the screen turns off.
-      if (callType === 'video') {
+      // Reset temporary unlock src before attaching real remoteStream
+    if (remoteAudioPlayer && remoteAudioPlayer.src && !remoteAudioPlayer.srcObject) {
+      remoteAudioPlayer.pause();
+      remoteAudioPlayer.removeAttribute('src');
+    }
+
+    if (callType === 'video') {
         applyVideoStreamsToPlayers();
         if (localStream) {
           const videoTrack = localStream.getVideoTracks()[0];
