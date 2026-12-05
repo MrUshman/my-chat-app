@@ -7,6 +7,8 @@ import android.os.Bundle;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
@@ -16,11 +18,19 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
 
     private static final int RUNTIME_PERMISSIONS_REQUEST_CODE = 1001;
+    private long lastBackPressTime = 0L;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(CallKeepAlivePlugin.class);
         super.onCreate(savedInstanceState);
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                handleAppBackPress();
+            }
+        });
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
@@ -42,6 +52,41 @@ public class MainActivity extends BridgeActivity {
         }
 
         requestAppPermissionsIfNeeded();
+    }
+
+    private void handleAppBackPress() {
+        if (this.bridge == null || this.bridge.getWebView() == null) {
+            exitWithDoubleBackCheck();
+            return;
+        }
+
+        WebView webView = this.bridge.getWebView();
+        String js = "(function(){try{if(typeof window.__handleAndroidBackPress==='function'){return String(window.__handleAndroidBackPress());}}catch(e){}return 'NO_HANDLER';})();";
+        webView.evaluateJavascript(js, value -> {
+            if ("\"HANDLED\"".equals(value)) {
+                return;
+            }
+            if ("\"EXIT\"".equals(value)) {
+                moveTaskToBack(true);
+                return;
+            }
+            if (webView.canGoBack()) {
+                webView.goBack();
+            } else {
+                exitWithDoubleBackCheck();
+            }
+        });
+    }
+
+    private void exitWithDoubleBackCheck() {
+        long now = System.currentTimeMillis();
+        if (now - lastBackPressTime < 2000L) {
+            lastBackPressTime = 0L;
+            moveTaskToBack(true);
+        } else {
+            lastBackPressTime = now;
+            Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void requestAppPermissionsIfNeeded() {

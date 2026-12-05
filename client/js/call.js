@@ -2646,15 +2646,7 @@
       });
     }
 
-    // WhatsApp Back Navigation: If active call is open and user presses Android/Browser back, minimize instead of closing app
-    window.addEventListener('popstate', (e) => {
-      if (callState === 'connected' && !isCallMinimized) {
-        minimizeCall();
-        try {
-          window.history.pushState({ inCallBackground: true }, '');
-        } catch (err) {}
-      }
-    });
+    // Back navigation during calls is coordinated centrally by chat.js via CallManager.minimizeCall()
 
     // Handle unload / tab close
     window.addEventListener('beforeunload', () => {
@@ -2859,6 +2851,8 @@
     startVoiceCall: () => initiateCall('audio'),
     startVideoCall: () => initiateCall('video'),
     endCurrentCall: () => endCall(true),
+    minimizeCall: () => minimizeCall(),
+    isMinimized: () => isCallMinimized,
     getState: () => callState,
     isCallActive: () => callState !== 'idle',
   };

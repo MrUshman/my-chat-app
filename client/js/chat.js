@@ -3296,6 +3296,33 @@ function setupInChatSearch() {
 let lastBackPressTimestamp = 0;
 
 function handleBackButton() {
+  // -1. App Lock Gate (stay locked, never dismiss or bypass via back)
+  const appLockGate = document.getElementById('appLockGate');
+  if (appLockGate && appLockGate.style.display === 'flex') {
+    return true;
+  }
+
+  // 00. Active / Outgoing / Incoming Call Overlays
+  const activeCallModal = document.getElementById('activeCallModal');
+  if (
+    (activeCallModal && activeCallModal.style.display === 'flex') ||
+    (window.CallManager && window.CallManager.getState && window.CallManager.getState() === 'connected' &&
+     window.CallManager.isMinimized && !window.CallManager.isMinimized())
+  ) {
+    if (window.CallManager && window.CallManager.minimizeCall) {
+      window.CallManager.minimizeCall();
+      return true;
+    }
+  }
+  const outgoingCallModal = document.getElementById('outgoingCallModal');
+  const incomingCallModal = document.getElementById('incomingCallModal');
+  if (
+    (outgoingCallModal && outgoingCallModal.style.display === 'flex') ||
+    (incomingCallModal && incomingCallModal.style.display === 'flex')
+  ) {
+    return true;
+  }
+
   // 0a. In-App Camera Modal
   const cameraModal = document.getElementById('cameraModal');
   if (cameraModal && cameraModal.style.display === 'flex') {
@@ -3317,6 +3344,18 @@ function handleBackButton() {
     return true;
   }
 
+  // 0d. Camera / Microphone Permission Modals
+  const cameraPermissionModal = document.getElementById('cameraPermissionModal');
+  if (cameraPermissionModal && cameraPermissionModal.style.display === 'flex') {
+    cameraPermissionModal.style.display = 'none';
+    return true;
+  }
+  const micPermissionModal = document.getElementById('micPermissionModal');
+  if (micPermissionModal && micPermissionModal.style.display === 'flex') {
+    micPermissionModal.style.display = 'none';
+    return true;
+  }
+
   // 1. Multiple Message Selection Mode
   if (isSelectionMode) {
     exitSelectionMode();
@@ -3330,10 +3369,17 @@ function handleBackButton() {
     return true;
   }
 
-  // 3. Fullscreen Image Modal
+  // 3a. Fullscreen Image Modal
   const imageModal = document.getElementById('imageModal');
   if (imageModal && (imageModal.classList.contains('open') || imageModal.style.display === 'flex')) {
     if (window.closeImageModal) window.closeImageModal();
+    return true;
+  }
+
+  // 3b. Fullscreen Video Modal
+  const videoModal = document.getElementById('videoModal');
+  if (videoModal && (videoModal.classList.contains('open') || videoModal.style.display === 'flex')) {
+    if (window.closeVideoModal) window.closeVideoModal();
     return true;
   }
 
@@ -3358,7 +3404,14 @@ function handleBackButton() {
     return true;
   }
 
-  // 6. Emoji Picker
+  // 6b. App Lock Settings Modal
+  const appLockModal = document.getElementById('appLockModal');
+  if (appLockModal && (appLockModal.classList.contains('active') || appLockModal.style.display === 'flex')) {
+    appLockModal.style.display = 'none';
+    return true;
+  }
+
+  // 6c. Emoji Picker
   const emojiPicker = document.getElementById('emojiPicker');
   if (emojiPicker && (emojiPicker.classList.contains('open') || emojiPicker.style.display === 'block')) {
     if (window.EmojiPicker && window.EmojiPicker.close) {
@@ -3412,6 +3465,7 @@ function handleBackButton() {
   // 11. None of the above were active -> WhatsApp-style double-back to exit
   const now = Date.now();
   if (now - lastBackPressTimestamp < 2000) {
+    lastBackPressTimestamp = 0;
     return false; // Exit app / allow history navigation
   } else {
     lastBackPressTimestamp = now;
@@ -3421,17 +3475,51 @@ function handleBackButton() {
 }
 
 function setupMobileBackButtonHandling() {
-  // Push an initial sentinel state into history to trap the back button
-  history.pushState({ appRoot: true }, '');
+  let hasActivatedSentinel = false;
+
+  // Expose synchronous bridge for native Android OnBackPressedDispatcher
+  window.__handleAndroidBackPress = function () {
+    return handleBackButton() ? 'HANDLED' : 'EXIT';
+  };
+
+  function ensureHistorySentinel(fromUserGesture) {
+    try {
+      if (!history.state || !history.state.appRoot) {
+        history.pushState({ appRoot: true, activated: Boolean(fromUserGesture) }, '');
+      } else if (fromUserGesture && !history.state.activated) {
+        history.pushState({ appRoot: true, activated: true }, '');
+      }
+    } catch (e) {}
+  }
+
+  // Initial base/sentinel pair for Web/PWA back trap
+  try {
+    if (!history.state || (!history.state.appBase && !history.state.appRoot)) {
+      history.replaceState({ appBase: true }, '');
+    }
+    ensureHistorySentinel(false);
+  } catch (e) {}
+
+  // Re-arm sentinel on first real user tap/key so Chrome History Manipulation Intervention does not skip it
+  const armOnUserGesture = () => {
+    if (!hasActivatedSentinel) {
+      hasActivatedSentinel = true;
+      ensureHistorySentinel(true);
+    }
+  };
+  document.addEventListener('pointerdown', armOnUserGesture, { capture: true, passive: true });
+  document.addEventListener('keydown', armOnUserGesture, { capture: true, passive: true });
 
   window.addEventListener('popstate', () => {
     const handled = handleBackButton();
     if (handled) {
-      // Re-push sentinel state so user stays in the app
-      history.pushState({ appRoot: true }, '');
+      hasActivatedSentinel = false;
+      ensureHistorySentinel(false);
     } else {
-      // User pressed back twice within 2 seconds: let them exit naturally
-      history.back();
+      // User pressed back twice within 2 seconds: let browser/PWA exit naturally
+      try {
+        history.back();
+      } catch (e) {}
     }
   });
 }
