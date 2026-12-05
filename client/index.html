@@ -537,6 +537,261 @@
       margin: 0 !important;
       padding: 0 !important;
     }
+
+    /* ─── Romantic Animated Welcome Gate Page ────────────────────────────── */
+    .welcome-gate-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      z-index: 90000;
+      background: radial-gradient(circle at 22% 18%, rgba(236, 72, 153, 0.28) 0%, transparent 48%),
+                  radial-gradient(circle at 80% 78%, rgba(139, 92, 246, 0.3) 0%, transparent 50%),
+                  radial-gradient(circle at 50% 45%, #160c2e 0%, #090614 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: max(42px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)) 24px;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .welcome-gate-overlay.leaving {
+      opacity: 0;
+      transform: scale(1.05);
+      pointer-events: none;
+    }
+    .welcome-sky-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .welcome-star {
+      position: absolute;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.9), 0 0 16px rgba(196, 181, 253, 0.7);
+      animation: welcomeTwinkle var(--dur, 3.2s) ease-in-out infinite var(--delay, 0s);
+      will-change: opacity, transform;
+    }
+    .welcome-sparkle-star {
+      position: absolute;
+      font-size: var(--sz, 16px);
+      filter: drop-shadow(0 0 10px rgba(253, 224, 71, 0.75));
+      animation: welcomeStarDrift var(--dur, 11s) ease-in-out infinite var(--delay, 0s);
+      will-change: transform, opacity;
+    }
+    .welcome-flying-love {
+      position: absolute;
+      bottom: -45px;
+      font-size: var(--sz, 22px);
+      filter: drop-shadow(0 0 14px rgba(236, 72, 153, 0.85));
+      opacity: 0;
+      animation: welcomeLoveFly var(--dur, 9s) linear infinite var(--delay, 0s);
+      will-change: transform, opacity;
+    }
+    @keyframes welcomeTwinkle {
+      0%, 100% { opacity: 0.25; transform: scale(0.75); }
+      50% { opacity: 1; transform: scale(1.25); }
+    }
+    @keyframes welcomeStarDrift {
+      0%, 100% { opacity: 0.35; transform: translate3d(0, 0, 0) scale(0.85) rotate(0deg); }
+      50% { opacity: 1; transform: translate3d(12px, -16px, 0) scale(1.2) rotate(18deg); }
+    }
+    @keyframes welcomeLoveFly {
+      0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.6) rotate(-10deg); }
+      15% { opacity: 0.9; }
+      50% { transform: translate3d(var(--sway, 26px), -50vh, 0) scale(1.05) rotate(12deg); }
+      85% { opacity: 0.75; }
+      100% { opacity: 0; transform: translate3d(calc(var(--sway, 26px) * -0.7), -110vh, 0) scale(1.25) rotate(-14deg); }
+    }
+    .welcome-shooting-star {
+      position: absolute;
+      width: 90px;
+      height: 2px;
+      background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.95));
+      border-radius: 999px;
+      opacity: 0;
+      transform: rotate(-25deg);
+      animation: welcomeShoot 7s ease-in-out infinite var(--delay, 1s);
+    }
+    @keyframes welcomeShoot {
+      0%, 72% { opacity: 0; transform: translate3d(0, 0, 0) rotate(-25deg); }
+      78% { opacity: 1; }
+      92%, 100% { opacity: 0; transform: translate3d(260px, 120px, 0) rotate(-25deg); }
+    }
+    .welcome-gate-top-pill {
+      position: relative;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      animation: welcomeFadeUp 0.7s ease-out both;
+    }
+    .welcome-gate-center {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      max-width: 390px;
+      padding: 0 10px;
+      animation: welcomeFadeUp 0.85s ease-out both;
+    }
+    .welcome-emblem-wrap {
+      position: relative;
+      width: 98px;
+      height: 98px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .welcome-emblem-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid rgba(236, 72, 153, 0.5);
+      animation: welcomePulseRing 2.6s ease-out infinite;
+    }
+    .welcome-emblem-ring.ring-2 {
+      animation-delay: 1.3s;
+    }
+    @keyframes welcomePulseRing {
+      0% { transform: scale(0.92); opacity: 0.85; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .welcome-emblem-core {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 38px;
+      box-shadow: 0 14px 36px rgba(236, 72, 153, 0.55), 0 0 24px rgba(139, 92, 246, 0.45);
+      animation: welcomeFloatHeart 3.2s ease-in-out infinite;
+    }
+    @keyframes welcomeFloatHeart {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-7px) scale(1.05); }
+    }
+    .welcome-title {
+      font-size: clamp(27px, 6.8vw, 35px);
+      font-weight: 800;
+      line-height: 1.22;
+      letter-spacing: -0.5px;
+      margin-bottom: 12px;
+      background: linear-gradient(135deg, #ffffff 10%, #fbcfe8 55%, #ddd6fe 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 4px 16px rgba(236, 72, 153, 0.25));
+    }
+    .welcome-waiting-text {
+      font-size: clamp(16px, 4.2vw, 18.5px);
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.88);
+      margin-bottom: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .welcome-subnote {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.62);
+      max-width: 300px;
+    }
+    .welcome-gate-bottom {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      animation: welcomeFadeUp 1s ease-out both;
+    }
+    /* Semi-Circle Arch Button */
+    .welcome-semicircle-btn {
+      position: relative;
+      width: 244px;
+      height: 112px;
+      border-radius: 130px 130px 26px 26px;
+      border: 1.5px solid rgba(255, 255, 255, 0.34);
+      background: linear-gradient(160deg, #f43f5e 0%, #ec4899 42%, #8b5cf6 100%);
+      color: #ffffff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding-top: 10px;
+      overflow: hidden;
+      outline: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 -6px 34px rgba(236, 72, 153, 0.48),
+                  0 14px 36px rgba(139, 92, 246, 0.45),
+                  inset 0 2px 10px rgba(255, 255, 255, 0.35);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+    }
+    .welcome-semicircle-btn::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 75%;
+      height: 100%;
+      background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.38) 50%, transparent 80%);
+      animation: welcomeBtnSweep 3.4s ease-in-out infinite;
+    }
+    @keyframes welcomeBtnSweep {
+      0%, 45% { left: -120%; }
+      85%, 100% { left: 150%; }
+    }
+    .welcome-semicircle-btn:hover {
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 -8px 42px rgba(236, 72, 153, 0.65),
+                  0 18px 42px rgba(139, 92, 246, 0.6),
+                  inset 0 2px 12px rgba(255, 255, 255, 0.45);
+    }
+    .welcome-semicircle-btn:active {
+      transform: scale(0.96);
+    }
+    .welcome-btn-icon {
+      font-size: 22px;
+      line-height: 1;
+      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+    }
+    .welcome-btn-label {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+    @keyframes welcomeFadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
 <body class="chat-page">
@@ -1690,6 +1945,53 @@
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer" aria-live="assertive"></div>
 
+  <!-- ─── WELCOME GATE OVERLAY (Opens before entering the chat) ─── -->
+  <div id="welcomeGateOverlay" class="welcome-gate-overlay" role="dialog" aria-modal="true" aria-label="Welcome">
+    <div class="welcome-sky-layer" id="welcomeSkyLayer" aria-hidden="true">
+      <div class="welcome-shooting-star" style="top: 14%; left: 10%; --delay: 0.8s;"></div>
+      <div class="welcome-shooting-star" style="top: 32%; left: 45%; --delay: 4.2s;"></div>
+      <div class="welcome-sparkle-star" style="top: 12%; left: 16%; --sz: 16px; --dur: 9s; --delay: 0s;">✨</div>
+      <div class="welcome-sparkle-star" style="top: 20%; right: 14%; --sz: 19px; --dur: 11s; --delay: 1.5s;">⭐</div>
+      <div class="welcome-sparkle-star" style="top: 38%; left: 10%; --sz: 14px; --dur: 10s; --delay: 2.5s;">🌟</div>
+      <div class="welcome-sparkle-star" style="top: 42%; right: 12%; --sz: 17px; --dur: 12s; --delay: 0.7s;">✨</div>
+      <div class="welcome-sparkle-star" style="top: 64%; left: 18%; --sz: 15px; --dur: 9.5s; --delay: 3s;">⭐</div>
+      <div class="welcome-sparkle-star" style="top: 66%; right: 20%; --sz: 15px; --dur: 10.5s; --delay: 2s;">✨</div>
+      <div class="welcome-flying-love" style="left: 8%;  --sz: 22px; --dur: 8.5s; --delay: 0s;   --sway: 24px;">❤️</div>
+      <div class="welcome-flying-love" style="left: 22%; --sz: 26px; --dur: 10s;  --delay: 1.6s; --sway: -28px;">💖</div>
+      <div class="welcome-flying-love" style="left: 37%; --sz: 20px; --dur: 9s;   --delay: 3.1s; --sway: 22px;">💕</div>
+      <div class="welcome-flying-love" style="left: 54%; --sz: 24px; --dur: 11s;  --delay: 0.9s; --sway: -24px;">💗</div>
+      <div class="welcome-flying-love" style="left: 70%; --sz: 21px; --dur: 8.8s; --delay: 2.4s; --sway: 30px;">💘</div>
+      <div class="welcome-flying-love" style="left: 86%; --sz: 25px; --dur: 9.6s; --delay: 4.0s; --sway: -20px;">💌</div>
+      <div class="welcome-flying-love" style="left: 15%; --sz: 18px; --dur: 11.5s;--delay: 5.2s; --sway: 26px;">💞</div>
+      <div class="welcome-flying-love" style="left: 63%; --sz: 19px; --dur: 10.4s;--delay: 6.1s; --sway: -22px;">❤️</div>
+    </div>
+
+    <div class="welcome-gate-top-pill">
+      <span>Usman</span>
+      <span>❤️</span>
+      <span>Rehnuma</span>
+    </div>
+
+    <div class="welcome-gate-center">
+      <div class="welcome-emblem-wrap">
+        <div class="welcome-emblem-ring"></div>
+        <div class="welcome-emblem-ring ring-2"></div>
+        <div class="welcome-emblem-core">💌</div>
+      </div>
+
+      <h1 class="welcome-title" id="welcomeTitleText">Welcome Rehnuma, Welcome Usman ✨</h1>
+      <p class="welcome-waiting-text" id="welcomeWaitingText">Usman &amp; Rehnuma are waiting ❤️</p>
+      <p class="welcome-subnote">Your private little world is ready. Tap below whenever you're ready to step in.</p>
+    </div>
+
+    <div class="welcome-gate-bottom">
+      <button type="button" id="enterChatBtn" class="welcome-semicircle-btn" aria-label="Enter the Chat">
+        <span class="welcome-btn-icon">✨❤️✨</span>
+        <span class="welcome-btn-label">Enter the Chat</span>
+      </button>
+    </div>
+  </div>
+
   <!-- App Scripts -->
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/ui.js?v=53.0"></script>
@@ -1698,5 +2000,81 @@
   <script src="/js/socket.js?v=53.0"></script>
   <script src="/js/call.js?v=55.0"></script>
   <script src="/js/chat.js?v=55.0"></script>
+  <script>
+    (function () {
+      var overlay = document.getElementById('welcomeGateOverlay');
+      var enterBtn = document.getElementById('enterChatBtn');
+      var titleEl = document.getElementById('welcomeTitleText');
+      var waitingEl = document.getElementById('welcomeWaitingText');
+      var skyLayer = document.getElementById('welcomeSkyLayer');
+
+      if (!overlay) return;
+
+      // Populate twinkling background stars
+      if (skyLayer) {
+        for (var i = 0; i < 36; i++) {
+          var star = document.createElement('span');
+          star.className = 'welcome-star';
+          var size = (Math.random() * 2.5 + 1.2).toFixed(1) + 'px';
+          star.style.width = size;
+          star.style.height = size;
+          star.style.top = (Math.random() * 96).toFixed(1) + '%';
+          star.style.left = (Math.random() * 98).toFixed(1) + '%';
+          star.style.setProperty('--dur', (Math.random() * 2.5 + 2.0).toFixed(2) + 's');
+          star.style.setProperty('--delay', (Math.random() * 3.5).toFixed(2) + 's');
+          skyLayer.appendChild(star);
+        }
+      }
+
+      // Personalize greeting for Usman or Rehnuma
+      function updateWelcomeGreeting() {
+        var user = null;
+        try {
+          user = (window.Chat && window.Chat.getCurrentUser && window.Chat.getCurrentUser()) ||
+                 JSON.parse(localStorage.getItem('cached_user') || 'null');
+        } catch (e) {}
+
+        var uname = (user && user.username ? String(user.username) : '').trim().toLowerCase();
+        if (uname === 'rehnuma') {
+          if (titleEl) titleEl.textContent = 'Welcome, Rehnuma ✨';
+          if (waitingEl) waitingEl.textContent = 'Usman is waiting for you ❤️';
+        } else if (uname === 'usman') {
+          if (titleEl) titleEl.textContent = 'Welcome, Usman ✨';
+          if (waitingEl) waitingEl.textContent = 'Rehnuma is waiting for you ❤️';
+        } else if (user && user.displayName) {
+          if (titleEl) titleEl.textContent = 'Welcome, ' + user.displayName + ' ✨';
+          if (waitingEl) waitingEl.textContent = 'Someone special is waiting for you ❤️';
+        }
+      }
+
+      updateWelcomeGreeting();
+      setTimeout(updateWelcomeGreeting, 400);
+      setTimeout(updateWelcomeGreeting, 1500);
+
+      function enterChat() {
+        if (!overlay || overlay.classList.contains('leaving')) return;
+        if (navigator.vibrate) {
+          try { navigator.vibrate(18); } catch (e) {}
+        }
+        overlay.classList.add('leaving');
+        setTimeout(function () {
+          overlay.style.display = 'none';
+        }, 560);
+      }
+
+      if (enterBtn) {
+        enterBtn.addEventListener('click', enterChat);
+      }
+
+      // If user taps an ongoing call notification, jump straight into the call
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', function (event) {
+          if (event.data && event.data.type === 'RESTORE_CALL') {
+            enterChat();
+          }
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
