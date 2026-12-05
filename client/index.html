@@ -546,9 +546,9 @@
       height: 100%;
       height: 100dvh;
       z-index: 90000;
-      background: radial-gradient(circle at 22% 18%, rgba(236, 72, 153, 0.28) 0%, transparent 48%),
-                  radial-gradient(circle at 80% 78%, rgba(139, 92, 246, 0.3) 0%, transparent 50%),
-                  radial-gradient(circle at 50% 45%, #160c2e 0%, #090614 100%);
+      background: radial-gradient(circle at 50% 0%, rgba(168, 85, 247, 0.18) 0%, transparent 55%),
+                  radial-gradient(circle at 50% 100%, rgba(236, 72, 153, 0.16) 0%, transparent 55%),
+                  #080612;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -571,77 +571,136 @@
       overflow: hidden;
       z-index: 0;
     }
+    .welcome-aurora-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(75px);
+      opacity: 0.42;
+      will-change: transform;
+      animation: welcomeOrbDrift 14s ease-in-out infinite alternate;
+    }
+    .welcome-aurora-orb.orb-1 {
+      width: 280px;
+      height: 280px;
+      top: -60px;
+      left: -70px;
+      background: radial-gradient(circle, rgba(236, 72, 153, 0.65), transparent 70%);
+    }
+    .welcome-aurora-orb.orb-2 {
+      width: 310px;
+      height: 310px;
+      bottom: -80px;
+      right: -70px;
+      background: radial-gradient(circle, rgba(139, 92, 246, 0.6), transparent 70%);
+      animation-delay: -7s;
+    }
+    @keyframes welcomeOrbDrift {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(24px, 18px, 0) scale(1.12); }
+    }
     .welcome-star {
       position: absolute;
       border-radius: 50%;
-      background: #ffffff;
-      box-shadow: 0 0 8px rgba(255, 255, 255, 0.9), 0 0 16px rgba(196, 181, 253, 0.7);
-      animation: welcomeTwinkle var(--dur, 3.2s) ease-in-out infinite var(--delay, 0s);
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 6px rgba(255, 255, 255, 0.65);
+      animation: welcomeTwinkle var(--dur, 4s) ease-in-out infinite var(--delay, 0s);
       will-change: opacity, transform;
     }
     .welcome-sparkle-star {
       position: absolute;
-      font-size: var(--sz, 16px);
-      filter: drop-shadow(0 0 10px rgba(253, 224, 71, 0.75));
-      animation: welcomeStarDrift var(--dur, 11s) ease-in-out infinite var(--delay, 0s);
+      font-size: var(--sz, 12px);
+      color: rgba(253, 230, 138, 0.85);
+      text-shadow: 0 0 10px rgba(253, 224, 71, 0.55);
+      animation: welcomeStarDrift var(--dur, 7s) ease-in-out infinite var(--delay, 0s);
       will-change: transform, opacity;
     }
     .welcome-flying-love {
       position: absolute;
-      bottom: -45px;
-      font-size: var(--sz, 22px);
-      filter: drop-shadow(0 0 14px rgba(236, 72, 153, 0.85));
+      bottom: -36px;
+      width: var(--sz, 16px);
+      height: var(--sz, 16px);
+      color: var(--clr, rgba(244, 114, 182, 0.65));
+      filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.45));
       opacity: 0;
-      animation: welcomeLoveFly var(--dur, 9s) linear infinite var(--delay, 0s);
+      animation: welcomeLoveFly var(--dur, 12s) ease-in-out infinite var(--delay, 0s);
       will-change: transform, opacity;
     }
+    .welcome-flying-love svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .welcome-couple-statue {
+      position: absolute;
+      bottom: -76px;
+      width: var(--sz, 48px);
+      height: var(--sz, 48px);
+      filter: drop-shadow(0 0 12px rgba(244, 114, 182, 0.45));
+      pointer-events: none;
+      opacity: 0;
+      animation: welcomeCoupleFly var(--dur, 15s) linear infinite var(--delay, 0s);
+      will-change: transform, opacity;
+    }
+    .welcome-couple-statue svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+      animation: welcomeStatueSway var(--sway-dur, 4.6s) ease-in-out infinite;
+    }
+    .welcome-statue-heart {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: welcomeStatueHeart 3.2s ease-in-out infinite;
+    }
+    @keyframes welcomeStatueHeart {
+      0%, 100% { transform: scale(0.88) translateY(0); opacity: 0.78; }
+      50% { transform: scale(1.22) translateY(-1.8px); opacity: 1; }
+    }
+    @keyframes welcomeStatueSway {
+      0%, 100% { transform: rotate(-4deg) scale(0.97); }
+      50% { transform: rotate(4deg) scale(1.04); }
+    }
+    @keyframes welcomeCoupleFly {
+      0% { opacity: 0; transform: translate3d(0, 0, 0); }
+      10% { opacity: var(--op, 0.78); }
+      35% { transform: translate3d(var(--sway, 18px), -38vh, 0); }
+      68% { transform: translate3d(calc(var(--sway, 18px) * -0.7), -74vh, 0); opacity: var(--op, 0.78); }
+      90% { opacity: 0.45; }
+      100% { opacity: 0; transform: translate3d(calc(var(--sway, 18px) * 0.4), -114vh, 0); }
+    }
     @keyframes welcomeTwinkle {
-      0%, 100% { opacity: 0.25; transform: scale(0.75); }
-      50% { opacity: 1; transform: scale(1.25); }
+      0%, 100% { opacity: 0.15; transform: scale(0.75); }
+      50% { opacity: 0.78; transform: scale(1.15); }
     }
     @keyframes welcomeStarDrift {
-      0%, 100% { opacity: 0.35; transform: translate3d(0, 0, 0) scale(0.85) rotate(0deg); }
-      50% { opacity: 1; transform: translate3d(12px, -16px, 0) scale(1.2) rotate(18deg); }
+      0%, 100% { opacity: 0.2; transform: translate3d(0, 0, 0) scale(0.8); }
+      50% { opacity: 0.88; transform: translate3d(0, -8px, 0) scale(1.15); }
     }
     @keyframes welcomeLoveFly {
-      0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.6) rotate(-10deg); }
-      15% { opacity: 0.9; }
-      50% { transform: translate3d(var(--sway, 26px), -50vh, 0) scale(1.05) rotate(12deg); }
-      85% { opacity: 0.75; }
-      100% { opacity: 0; transform: translate3d(calc(var(--sway, 26px) * -0.7), -110vh, 0) scale(1.25) rotate(-14deg); }
-    }
-    .welcome-shooting-star {
-      position: absolute;
-      width: 90px;
-      height: 2px;
-      background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.95));
-      border-radius: 999px;
-      opacity: 0;
-      transform: rotate(-25deg);
-      animation: welcomeShoot 7s ease-in-out infinite var(--delay, 1s);
-    }
-    @keyframes welcomeShoot {
-      0%, 72% { opacity: 0; transform: translate3d(0, 0, 0) rotate(-25deg); }
-      78% { opacity: 1; }
-      92%, 100% { opacity: 0; transform: translate3d(260px, 120px, 0) rotate(-25deg); }
+      0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.65) rotate(-8deg); }
+      18% { opacity: 0.72; }
+      50% { transform: translate3d(var(--sway, 18px), -50vh, 0) scale(1) rotate(8deg); }
+      85% { opacity: 0.55; }
+      100% { opacity: 0; transform: translate3d(calc(var(--sway, 18px) * -0.6), -108vh, 0) scale(1.12) rotate(-10deg); }
     }
     .welcome-gate-top-pill {
       position: relative;
       z-index: 2;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 8px 18px;
+      gap: 6px;
+      padding: 6px 16px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      font-size: 13px;
+      font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.4px;
-      color: rgba(255, 255, 255, 0.92);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      text-transform: uppercase;
+      letter-spacing: 1.6px;
+      color: rgba(255, 255, 255, 0.72);
       animation: welcomeFadeUp 0.7s ease-out both;
     }
     .welcome-gate-center {
@@ -695,31 +754,24 @@
       50% { transform: translateY(-7px) scale(1.05); }
     }
     .welcome-title {
-      font-size: clamp(27px, 6.8vw, 35px);
+      font-size: clamp(29px, 7.5vw, 38px);
       font-weight: 800;
-      line-height: 1.22;
-      letter-spacing: -0.5px;
-      margin-bottom: 12px;
-      background: linear-gradient(135deg, #ffffff 10%, #fbcfe8 55%, #ddd6fe 100%);
+      line-height: 1.15;
+      letter-spacing: -0.6px;
+      margin-bottom: 10px;
+      background: linear-gradient(135deg, #ffffff 15%, #fbcfe8 65%, #ddd6fe 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
-      filter: drop-shadow(0 4px 16px rgba(236, 72, 153, 0.25));
     }
     .welcome-waiting-text {
-      font-size: clamp(16px, 4.2vw, 18.5px);
-      font-weight: 600;
-      color: rgba(255, 255, 255, 0.88);
-      margin-bottom: 10px;
+      font-size: clamp(15px, 4vw, 17px);
+      font-weight: 500;
+      letter-spacing: 0.2px;
+      color: rgba(244, 210, 232, 0.86);
       display: inline-flex;
       align-items: center;
       gap: 6px;
-    }
-    .welcome-subnote {
-      font-size: 13.5px;
-      line-height: 1.5;
-      color: rgba(255, 255, 255, 0.62);
-      max-width: 300px;
     }
     .welcome-gate-bottom {
       position: relative;
@@ -730,63 +782,96 @@
       width: 100%;
       animation: welcomeFadeUp 1s ease-out both;
     }
-    /* Semi-Circle Arch Button */
+    /* Sleek Aurora-Glow Capsule Button */
+    .welcome-btn-aura {
+      position: relative;
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 999px;
+      background: linear-gradient(120deg, #f43f5e, #ec4899, #a855f7, #38bdf8, #ec4899);
+      background-size: 260% 260%;
+      animation: welcomeBorderShift 5s ease infinite;
+      box-shadow: 0 10px 32px rgba(236, 72, 153, 0.38),
+                  0 0 24px rgba(139, 92, 246, 0.32);
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease;
+    }
+    .welcome-btn-aura:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 14px 40px rgba(236, 72, 153, 0.52),
+                  0 0 32px rgba(139, 92, 246, 0.45);
+    }
+    .welcome-btn-aura:active {
+      transform: scale(0.96);
+    }
+    @keyframes welcomeBorderShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
     .welcome-semicircle-btn {
       position: relative;
-      width: 244px;
-      height: 112px;
-      border-radius: 130px 130px 26px 26px;
-      border: 1.5px solid rgba(255, 255, 255, 0.34);
-      background: linear-gradient(160deg, #f43f5e 0%, #ec4899 42%, #8b5cf6 100%);
+      height: 58px;
+      min-width: 248px;
+      padding: 0 22px 0 14px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, rgba(28, 16, 48, 0.94) 0%, rgba(45, 18, 62, 0.92) 100%);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
       color: #ffffff;
       cursor: pointer;
-      display: flex;
-      flex-direction: column;
+      display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding-top: 10px;
+      justify-content: space-between;
+      gap: 14px;
       overflow: hidden;
       outline: none;
       -webkit-tap-highlight-color: transparent;
-      box-shadow: 0 -6px 34px rgba(236, 72, 153, 0.48),
-                  0 14px 36px rgba(139, 92, 246, 0.45),
-                  inset 0 2px 10px rgba(255, 255, 255, 0.35);
-      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
     }
     .welcome-semicircle-btn::before {
       content: '';
       position: absolute;
       top: 0;
       left: -120%;
-      width: 75%;
+      width: 65%;
       height: 100%;
-      background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.38) 50%, transparent 80%);
-      animation: welcomeBtnSweep 3.4s ease-in-out infinite;
+      background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.22) 50%, transparent 80%);
+      animation: welcomeBtnSweep 3.8s ease-in-out infinite;
     }
     @keyframes welcomeBtnSweep {
-      0%, 45% { left: -120%; }
-      85%, 100% { left: 150%; }
-    }
-    .welcome-semicircle-btn:hover {
-      transform: translateY(-3px) scale(1.02);
-      box-shadow: 0 -8px 42px rgba(236, 72, 153, 0.65),
-                  0 18px 42px rgba(139, 92, 246, 0.6),
-                  inset 0 2px 12px rgba(255, 255, 255, 0.45);
-    }
-    .welcome-semicircle-btn:active {
-      transform: scale(0.96);
+      0%, 50% { left: -120%; }
+      88%, 100% { left: 150%; }
     }
     .welcome-btn-icon {
-      font-size: 22px;
-      line-height: 1;
-      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f43f5e, #ec4899, #8b5cf6);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(236, 72, 153, 0.55);
     }
     .welcome-btn-label {
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: 0.4px;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: 0.35px;
+      color: #ffffff;
+    }
+    .welcome-btn-arrow {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.85);
+      animation: welcomeArrowNudge 1.8s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    @keyframes welcomeArrowNudge {
+      0%, 100% { transform: translateX(0); opacity: 0.75; }
+      50% { transform: translateX(4px); opacity: 1; }
     }
     @keyframes welcomeFadeUp {
       from { opacity: 0; transform: translateY(18px); }
@@ -1948,28 +2033,32 @@
   <!-- ─── WELCOME GATE OVERLAY (Opens before entering the chat) ─── -->
   <div id="welcomeGateOverlay" class="welcome-gate-overlay" role="dialog" aria-modal="true" aria-label="Welcome">
     <div class="welcome-sky-layer" id="welcomeSkyLayer" aria-hidden="true">
-      <div class="welcome-shooting-star" style="top: 14%; left: 10%; --delay: 0.8s;"></div>
-      <div class="welcome-shooting-star" style="top: 32%; left: 45%; --delay: 4.2s;"></div>
-      <div class="welcome-sparkle-star" style="top: 12%; left: 16%; --sz: 16px; --dur: 9s; --delay: 0s;">✨</div>
-      <div class="welcome-sparkle-star" style="top: 20%; right: 14%; --sz: 19px; --dur: 11s; --delay: 1.5s;">⭐</div>
-      <div class="welcome-sparkle-star" style="top: 38%; left: 10%; --sz: 14px; --dur: 10s; --delay: 2.5s;">🌟</div>
-      <div class="welcome-sparkle-star" style="top: 42%; right: 12%; --sz: 17px; --dur: 12s; --delay: 0.7s;">✨</div>
-      <div class="welcome-sparkle-star" style="top: 64%; left: 18%; --sz: 15px; --dur: 9.5s; --delay: 3s;">⭐</div>
-      <div class="welcome-sparkle-star" style="top: 66%; right: 20%; --sz: 15px; --dur: 10.5s; --delay: 2s;">✨</div>
-      <div class="welcome-flying-love" style="left: 8%;  --sz: 22px; --dur: 8.5s; --delay: 0s;   --sway: 24px;">❤️</div>
-      <div class="welcome-flying-love" style="left: 22%; --sz: 26px; --dur: 10s;  --delay: 1.6s; --sway: -28px;">💖</div>
-      <div class="welcome-flying-love" style="left: 37%; --sz: 20px; --dur: 9s;   --delay: 3.1s; --sway: 22px;">💕</div>
-      <div class="welcome-flying-love" style="left: 54%; --sz: 24px; --dur: 11s;  --delay: 0.9s; --sway: -24px;">💗</div>
-      <div class="welcome-flying-love" style="left: 70%; --sz: 21px; --dur: 8.8s; --delay: 2.4s; --sway: 30px;">💘</div>
-      <div class="welcome-flying-love" style="left: 86%; --sz: 25px; --dur: 9.6s; --delay: 4.0s; --sway: -20px;">💌</div>
-      <div class="welcome-flying-love" style="left: 15%; --sz: 18px; --dur: 11.5s;--delay: 5.2s; --sway: 26px;">💞</div>
-      <div class="welcome-flying-love" style="left: 63%; --sz: 19px; --dur: 10.4s;--delay: 6.1s; --sway: -22px;">❤️</div>
+      <div class="welcome-aurora-orb orb-1"></div>
+      <div class="welcome-aurora-orb orb-2"></div>
+      <span class="welcome-sparkle-star" style="top: 16%; left: 15%; --sz: 12px; --dur: 6s; --delay: 0s;">✦</span>
+      <span class="welcome-sparkle-star" style="top: 22%; right: 16%; --sz: 14px; --dur: 7.5s; --delay: 1.4s;">✦</span>
+      <span class="welcome-sparkle-star" style="top: 58%; left: 12%; --sz: 11px; --dur: 6.8s; --delay: 2.3s;">✦</span>
+      <span class="welcome-sparkle-star" style="top: 64%; right: 14%; --sz: 13px; --dur: 7.2s; --delay: 0.8s;">✦</span>
+      <div class="welcome-flying-love" style="left: 12%; --sz: 16px; --dur: 19s; --delay: -2s; --sway: 18px; --clr: rgba(244,114,182,0.62);">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </div>
+      <div class="welcome-flying-love" style="left: 30%; --sz: 13px; --dur: 22s; --delay: -6s; --sway: -16px; --clr: rgba(192,132,252,0.55);">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </div>
+      <div class="welcome-flying-love" style="left: 52%; --sz: 18px; --dur: 20s; --delay: -11s; --sway: 20px; --clr: rgba(251,113,133,0.58);">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </div>
+      <div class="welcome-flying-love" style="left: 74%; --sz: 14px; --dur: 18s; --delay: -4s; --sway: -18px; --clr: rgba(244,114,182,0.52);">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </div>
+      <div class="welcome-flying-love" style="left: 88%; --sz: 15px; --dur: 21s; --delay: -14s; --sway: -15px; --clr: rgba(167,139,250,0.55);">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </div>
+      <!-- Animated Rose-Gold Boy & Girl Hugging Crescent Statues (populated cleanly via JS below) -->
     </div>
 
     <div class="welcome-gate-top-pill">
-      <span>Usman</span>
-      <span>❤️</span>
-      <span>Rehnuma</span>
+      <span>Our Little Space</span>
     </div>
 
     <div class="welcome-gate-center">
@@ -1979,16 +2068,23 @@
         <div class="welcome-emblem-core">💌</div>
       </div>
 
-      <h1 class="welcome-title" id="welcomeTitleText">Welcome Rehnuma, Welcome Usman ✨</h1>
-      <p class="welcome-waiting-text" id="welcomeWaitingText">Usman &amp; Rehnuma are waiting ❤️</p>
-      <p class="welcome-subnote">Your private little world is ready. Tap below whenever you're ready to step in.</p>
+      <h1 class="welcome-title" id="welcomeTitleText">Welcome</h1>
+      <p class="welcome-waiting-text" id="welcomeWaitingText">Usman &amp; Rehnuma ❤️</p>
     </div>
 
-    <div class="welcome-gate-bottom">
-      <button type="button" id="enterChatBtn" class="welcome-semicircle-btn" aria-label="Enter the Chat">
-        <span class="welcome-btn-icon">✨❤️✨</span>
-        <span class="welcome-btn-label">Enter the Chat</span>
-      </button>
+    <div class="welcome-gate-bottom" style="margin-bottom: 14px;">
+      <div class="welcome-btn-aura">
+        <button type="button" id="enterChatBtn" class="welcome-semicircle-btn" aria-label="Enter the Chat">
+          <span class="welcome-btn-icon">❤️</span>
+          <span class="welcome-btn-label">Enter the Chat</span>
+          <span class="welcome-btn-arrow" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -2010,20 +2106,69 @@
 
       if (!overlay) return;
 
-      // Populate twinkling background stars
+      // Populate subtle twinkling background stars and floating hugging-couple statues
       if (skyLayer) {
-        for (var i = 0; i < 36; i++) {
+        for (var i = 0; i < 20; i++) {
           var star = document.createElement('span');
           star.className = 'welcome-star';
-          var size = (Math.random() * 2.5 + 1.2).toFixed(1) + 'px';
+          var size = (Math.random() * 1.4 + 1.0).toFixed(1) + 'px';
           star.style.width = size;
           star.style.height = size;
-          star.style.top = (Math.random() * 96).toFixed(1) + '%';
-          star.style.left = (Math.random() * 98).toFixed(1) + '%';
-          star.style.setProperty('--dur', (Math.random() * 2.5 + 2.0).toFixed(2) + 's');
+          star.style.top = (Math.random() * 94).toFixed(1) + '%';
+          star.style.left = (Math.random() * 96).toFixed(1) + '%';
+          star.style.setProperty('--dur', (Math.random() * 2.8 + 2.8).toFixed(2) + 's');
           star.style.setProperty('--delay', (Math.random() * 3.5).toFixed(2) + 's');
           skyLayer.appendChild(star);
         }
+
+        var statueConfigs = [
+          { side: 'left',  offset: '3%',  sz: 52, dur: 27.0, delay: -3.5,  sway: 16,  swayDur: 7.8, op: 0.82, mirror: false, c: ['#fff1f2', '#f472b6', '#c084fc'] },
+          { side: 'right', offset: '3%',  sz: 50, dur: 29.5, delay: -10.2, sway: -16, swayDur: 8.4, op: 0.80, mirror: true,  c: ['#f5f3ff', '#c084fc', '#f472b6'] },
+          { side: 'left',  offset: '9%',  sz: 42, dur: 32.0, delay: -18.0, sway: -14, swayDur: 9.0, op: 0.68, mirror: true,  c: ['#ffe4e6', '#fb7185', '#e879f9'] },
+          { side: 'right', offset: '10%', sz: 44, dur: 30.5, delay: -23.4, sway: 15,  swayDur: 7.5, op: 0.72, mirror: false, c: ['#fff1f2', '#ec4899', '#a855f7'] },
+          { side: 'left',  offset: '5%',  sz: 46, dur: 28.0, delay: -12.0, sway: 20,  swayDur: 8.6, op: 0.75, mirror: false, c: ['#fdf2f8', '#f472b6', '#8b5cf6'] },
+          { side: 'right', offset: '5%',  sz: 40, dur: 34.0, delay: -2.5,  sway: -18, swayDur: 9.4, op: 0.65, mirror: true,  c: ['#fae8ff', '#e879f9', '#f43f5e'] },
+          { side: 'left',  offset: '14%', sz: 38, dur: 31.2, delay: -25.0, sway: 12,  swayDur: 8.2, op: 0.60, mirror: true,  c: ['#fff1f2', '#fb7185', '#c084fc'] },
+          { side: 'right', offset: '14%', sz: 38, dur: 27.6, delay: -15.4, sway: -12, swayDur: 8.0, op: 0.62, mirror: false, c: ['#f5f3ff', '#a855f7', '#ec4899'] }
+        ];
+
+        statueConfigs.forEach(function (cfg, idx) {
+          var el = document.createElement('div');
+          el.className = 'welcome-couple-statue';
+          el.style[cfg.side] = cfg.offset;
+          el.style.setProperty('--sz', cfg.sz + 'px');
+          el.style.setProperty('--dur', cfg.dur + 's');
+          el.style.setProperty('--delay', cfg.delay + 's');
+          el.style.setProperty('--sway', cfg.sway + 'px');
+          el.style.setProperty('--sway-dur', cfg.swayDur + 's');
+          el.style.setProperty('--op', String(cfg.op));
+          var gid = 'coupleStatueG_' + idx;
+          var flipAttr = cfg.mirror ? ' transform="translate(80,0) scale(-1,1)"' : '';
+          el.innerHTML =
+            '<svg viewBox="0 0 80 84" fill="none">' +
+              '<defs><linearGradient id="' + gid + '" x1="0%" y1="0%" x2="100%" y2="100%">' +
+                '<stop offset="0%" stop-color="' + cfg.c[0] + '"/>' +
+                '<stop offset="50%" stop-color="' + cfg.c[1] + '"/>' +
+                '<stop offset="100%" stop-color="' + cfg.c[2] + '"/>' +
+              '</linearGradient></defs>' +
+              '<g' + flipAttr + '>' +
+                '<path d="M18 67 C26 76, 54 76, 62 67 C52 72.5, 28 72.5, 18 67 Z" fill="url(#' + gid + ')" fill-opacity="0.34" stroke="url(#' + gid + ')" stroke-width="1.2"/>' +
+                '<path d="M31 28 C27 29.5, 25.5 34, 26 42 L27.5 68.5 L35.5 69.5 L37 46 L37 31 Z" fill="url(#' + gid + ')" fill-opacity="0.16"/>' +
+                '<path d="M44.5 31 C47.5 33, 47.5 39, 46.5 43.5 C49.5 49, 52.5 55.5, 52 60 C46.5 61.5, 41 61.5, 37.5 59.5 C38.5 54, 40 48, 41 43.5" fill="url(#' + gid + ')" fill-opacity="0.18" stroke="url(#' + gid + ')" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>' +
+                '<circle cx="33.5" cy="22.5" r="5" fill="url(#' + gid + ')" fill-opacity="0.22" stroke="url(#' + gid + ')" stroke-width="1.7"/>' +
+                '<path d="M29 20.5 C30 17, 36.5 16.5, 38 19.5" stroke="url(#' + gid + ')" stroke-width="1.7" stroke-linecap="round"/>' +
+                '<path d="M31 28 C27 29.5, 25.5 34, 26 42 L27.5 68.5 M32.5 52 L33.5 69" stroke="url(#' + gid + ')" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+                '<circle cx="43.2" cy="25.2" r="4.6" fill="url(#' + gid + ')" fill-opacity="0.22" stroke="url(#' + gid + ')" stroke-width="1.7"/>' +
+                '<path d="M44 20.5 C49.5 21, 53 26, 52 33 C51.5 37.5, 53 41, 50.5 44" stroke="url(#' + gid + ')" stroke-width="1.8" stroke-linecap="round"/>' +
+                '<path d="M46.5 23 C50 25, 50.5 31, 49.2 37" stroke="url(#' + gid + ')" stroke-width="1.2" stroke-linecap="round" opacity="0.65"/>' +
+                '<path d="M41.5 31.5 C38 30.5, 34 29.5, 31 30.5" stroke="url(#' + gid + ')" stroke-width="1.8" stroke-linecap="round"/>' +
+                '<path d="M34.5 33 C39 36, 44.5 39, 48.5 41.5 C49.5 42.2, 48.5 44, 47 43.5" stroke="url(#' + gid + ')" stroke-width="1.9" stroke-linecap="round"/>' +
+                '<path d="M42.5 60.5 L42.5 69.5 M46.5 60.5 L46.5 69" stroke="url(#' + gid + ')" stroke-width="1.6" stroke-linecap="round"/>' +
+                '<path class="welcome-statue-heart" d="M38.5 13.5 C35.5 11.2, 33.8 9.5, 33.8 7.8 A2.3 2.3 0 0 1 38.5 7.2 A2.3 2.3 0 0 1 43.2 7.8 C43.2 9.5, 41.5 11.2, 38.5 13.5 Z" fill="url(#' + gid + ')" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.7"/>' +
+              '</g>' +
+            '</svg>';
+          skyLayer.appendChild(el);
+        });
       }
 
       // Personalize greeting for Usman or Rehnuma
@@ -2036,13 +2181,13 @@
 
         var uname = (user && user.username ? String(user.username) : '').trim().toLowerCase();
         if (uname === 'rehnuma') {
-          if (titleEl) titleEl.textContent = 'Welcome, Rehnuma ✨';
+          if (titleEl) titleEl.textContent = 'Welcome, Rehnuma';
           if (waitingEl) waitingEl.textContent = 'Usman is waiting for you ❤️';
         } else if (uname === 'usman') {
-          if (titleEl) titleEl.textContent = 'Welcome, Usman ✨';
+          if (titleEl) titleEl.textContent = 'Welcome, Usman';
           if (waitingEl) waitingEl.textContent = 'Rehnuma is waiting for you ❤️';
         } else if (user && user.displayName) {
-          if (titleEl) titleEl.textContent = 'Welcome, ' + user.displayName + ' ✨';
+          if (titleEl) titleEl.textContent = 'Welcome, ' + user.displayName;
           if (waitingEl) waitingEl.textContent = 'Someone special is waiting for you ❤️';
         }
       }
