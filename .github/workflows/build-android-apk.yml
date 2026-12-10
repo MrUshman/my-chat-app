@@ -42,26 +42,34 @@ jobs:
         run: npx cap sync android
 
       - name: Restore Firebase google-services.json from secret
-        if: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
         env:
           ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
         run: |
-          printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Restored android/app/google-services.json"
+          fi
+
+      - name: Prepare persistent signing keystore from secret
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/persistent.keystore"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/persistent.keystore" >> "$GITHUB_ENV"
+            echo "has_secret=true" >> "$GITHUB_OUTPUT"
+            echo "Persistent keystore prepared."
+          else
+            echo "has_secret=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Restore cached debug keystore (fallback when secret not set)
-        if: ${{ !secrets.ANDROID_KEYSTORE_BASE64 }}
+        if: ${{ steps.keystore.outputs.has_secret != 'true' }}
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
-
-      - name: Prepare persistent signing keystore from secret
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/persistent.keystore"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/persistent.keystore" >> "$GITHUB_ENV"
 
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
