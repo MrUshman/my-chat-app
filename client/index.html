@@ -2093,9 +2093,9 @@
   <script src="/js/ui.js?v=53.0"></script>
   <script src="/js/emoji.js?v=53.0"></script>
   <script src="/js/media.js?v=53.0"></script>
-  <script src="/js/socket.js?v=53.0"></script>
-  <script src="/js/call.js?v=56.0"></script>
-  <script src="/js/chat.js?v=56.0"></script>
+  <script src="/js/socket.js?v=57.0"></script>
+  <script src="/js/call.js?v=57.0"></script>
+  <script src="/js/chat.js?v=57.0"></script>
   <script>
     (function () {
       var overlay = document.getElementById('welcomeGateOverlay');
@@ -2211,7 +2211,10 @@
         enterBtn.addEventListener('click', enterChat);
       }
 
-      // If user taps an ongoing call notification, jump straight into the call
+      // If user taps an ongoing call notification or native push notification, jump straight in
+      window.addEventListener('native-notification-launch', function () {
+        enterChat();
+      });
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', function (event) {
           if (event.data && event.data.type === 'RESTORE_CALL') {

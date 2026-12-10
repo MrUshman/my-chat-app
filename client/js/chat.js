@@ -204,6 +204,7 @@ async function init() {
       localStorage.setItem('cached_user', JSON.stringify(user));
       updateMyProfileUI();
       setupNotificationPermission();
+      syncNativePushBridge();
 
       // Sync theme with server
       const activeTheme = user.currentTheme || localStorage.getItem('chat_theme') || 'purple';
@@ -1160,6 +1161,66 @@ async function showNotificationIfHidden(msg) {
     } catch (e) {
       console.warn('Desktop notification constructor error:', e);
     }
+  }
+}
+
+function getPushBridge() {
+  try {
+    if (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.PushBridge) {
+      return window.Capacitor.Plugins.PushBridge;
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function handleNativeLaunchCheck(pushBridge) {
+  if (!pushBridge) return;
+  try {
+    const state = await pushBridge.consumeLaunchState();
+    if (state && (state.openFromNotification || state.pendingCallAction)) {
+      if (state.pendingCallAction === 'answer') {
+        window.__pendingNativeCallAction = {
+          action: 'answer',
+          callerId: state.callerId || '',
+          callKey: state.callKey || '',
+          ts: Date.now(),
+        };
+      }
+      window.dispatchEvent(new CustomEvent('native-notification-launch', { detail: state }));
+      if (window.CallManager && window.CallManager.handleNativeLaunchAction) {
+        window.CallManager.handleNativeLaunchAction(state);
+      }
+    }
+  } catch (_) {}
+}
+
+async function syncNativePushBridge() {
+  const pushBridge = getPushBridge();
+  if (!pushBridge) return;
+
+  window.__onNativeNotificationLaunch = () => handleNativeLaunchCheck(pushBridge);
+
+  try {
+    const res = await pushBridge.syncSession({
+      token: localStorage.getItem('chatToken') || '',
+      serverUrl: window.location.origin,
+      selfName: (currentUser && (currentUser.displayName || currentUser.username)) || '',
+    });
+
+    if (res && res.fcmToken) {
+      localStorage.setItem('native_fcm_token', res.fcmToken);
+      fetch('/api/auth/fcm-token', {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ token: res.fcmToken }),
+      }).catch(() => {});
+    }
+
+    pushBridge.clearMessageNotifications().catch(() => {});
+    await handleNativeLaunchCheck(pushBridge);
+  } catch (e) {
+    console.warn('Native PushBridge sync skipped:', e);
   }
 }
 
@@ -2446,9 +2507,15 @@ function scrollToBottom(smooth = true) {
 
 function logout() {
   const token = localStorage.getItem('chatToken');
+  const fcmToken = localStorage.getItem('native_fcm_token');
+  const pushBridge = getPushBridge();
+  if (pushBridge) {
+    try { pushBridge.clearSession().catch(() => {}); } catch (_) {}
+  }
 
   // 1. Instantly clear all tokens and caches
   localStorage.removeItem('chatToken');
+  localStorage.removeItem('native_fcm_token');
   localStorage.removeItem('cached_user');
   localStorage.removeItem('cached_partner');
   localStorage.removeItem('cached_messages');
@@ -2466,7 +2533,11 @@ function logout() {
     fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Authorization': `Bearer ${token}` },
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(fcmToken ? { fcmToken } : {}),
       keepalive: true,
     }).catch(() => {});
   }

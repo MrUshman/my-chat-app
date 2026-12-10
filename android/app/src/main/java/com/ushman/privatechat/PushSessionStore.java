@@ -1,0 +1,226 @@
+package com.ushman.privatechat;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * SharedPreferences + minimal HTTPS REST helper for background push handlers
+ * (notification inline replies, call decline actions, and FCM token sync).
+ */
+public final class PushSessionStore {
+
+    private static final String PREFS_NAME = "PrivateChatPushPrefs";
+    private static final String KEY_AUTH_TOKEN = "auth_token";
+    private static final String KEY_SERVER_URL = "server_url";
+    private static final String KEY_SELF_NAME = "self_name";
+    private static final String KEY_FCM_TOKEN = "fcm_token";
+    private static final String KEY_MESSAGES_JSON = "notif_messages_json";
+    private static final String KEY_PARTNER_NAME = "notif_partner_name";
+    private static final String KEY_PENDING_ACTION = "pending_call_action";
+    private static final String KEY_PENDING_CALLER_ID = "pending_call_caller_id";
+    private static final String KEY_PENDING_CALL_KEY = "pending_call_key";
+    private static final String KEY_PENDING_TS = "pending_call_ts";
+    private static final String KEY_FROM_NOTIF = "open_from_notif";
+
+    private static final int MAX_STACKED_MESSAGES = 8;
+    private static final long PENDING_CALL_TTL_MS = 45000L;
+
+    private PushSessionStore() {}
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static void saveSession(Context context, String authToken, String serverUrl, String selfName) {
+        SharedPreferences.Editor editor = prefs(context).edit();
+        if (authToken != null && !authToken.isEmpty()) {
+            editor.putString(KEY_AUTH_TOKEN, authToken);
+        }
+        if (serverUrl != null && !serverUrl.isEmpty()) {
+            editor.putString(KEY_SERVER_URL, serverUrl);
+        }
+        if (selfName != null && !selfName.isEmpty()) {
+            editor.putString(KEY_SELF_NAME, selfName);
+        }
+        editor.apply();
+    }
+
+    public static void clearSession(Context context) {
+        prefs(context).edit()
+            .remove(KEY_AUTH_TOKEN)
+            .remove(KEY_SELF_NAME)
+            .remove(KEY_MESSAGES_JSON)
+            .remove(KEY_PARTNER_NAME)
+            .remove(KEY_PENDING_ACTION)
+            .remove(KEY_PENDING_CALLER_ID)
+            .remove(KEY_PENDING_CALL_KEY)
+            .remove(KEY_PENDING_TS)
+            .remove(KEY_FROM_NOTIF)
+            .apply();
+    }
+
+    public static String getAuthToken(Context context) {
+        return prefs(context).getString(KEY_AUTH_TOKEN, "");
+    }
+
+    public static String getServerUrl(Context context) {
+        String url = prefs(context).getString(KEY_SERVER_URL, "https://my-chat-app-87ys.onrender.com");
+        if (url == null || url.isEmpty()) {
+            return "https://my-chat-app-87ys.onrender.com";
+        }
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+
+    public static void saveFcmToken(Context context, String token) {
+        if (token == null || token.isEmpty()) return;
+        prefs(context).edit().putString(KEY_FCM_TOKEN, token).apply();
+    }
+
+    public static String getFcmToken(Context context) {
+        return prefs(context).getString(KEY_FCM_TOKEN, "");
+    }
+
+    public static synchronized void appendNotifMessage(
+        Context context,
+        String senderName,
+        String text,
+        long timestamp,
+        boolean isSelf
+    ) {
+        try {
+            JSONArray arr = new JSONArray(prefs(context).getString(KEY_MESSAGES_JSON, "[]"));
+            JSONObject item = new JSONObject();
+            item.put("senderName", senderName != null && !senderName.isEmpty() ? senderName : "Partner");
+            item.put("text", text != null ? text : "");
+            item.put("timestamp", timestamp > 0 ? timestamp : System.currentTimeMillis());
+            item.put("isSelf", isSelf);
+            arr.put(item);
+
+            JSONArray trimmed = new JSONArray();
+            int start = Math.max(0, arr.length() - MAX_STACKED_MESSAGES);
+            for (int i = start; i < arr.length(); i++) {
+                trimmed.put(arr.get(i));
+            }
+
+            SharedPreferences.Editor ed = prefs(context).edit();
+            ed.putString(KEY_MESSAGES_JSON, trimmed.toString());
+            if (!isSelf && senderName != null && !senderName.isEmpty()) {
+                ed.putString(KEY_PARTNER_NAME, senderName);
+            }
+            ed.apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static synchronized List<JSONObject> getNotifMessages(Context context) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs(context).getString(KEY_MESSAGES_JSON, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                out.add(arr.getJSONObject(i));
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    public static String getPartnerName(Context context) {
+        return prefs(context).getString(KEY_PARTNER_NAME, "Partner");
+    }
+
+    public static synchronized void clearNotifMessages(Context context) {
+        prefs(context).edit().remove(KEY_MESSAGES_JSON).apply();
+    }
+
+    public static void setPendingCallAction(
+        Context context,
+        String action,
+        String callerId,
+        String callKey
+    ) {
+        prefs(context).edit()
+            .putString(KEY_PENDING_ACTION, action != null ? action : "")
+            .putString(KEY_PENDING_CALLER_ID, callerId != null ? callerId : "")
+            .putString(KEY_PENDING_CALL_KEY, callKey != null ? callKey : "")
+            .putLong(KEY_PENDING_TS, System.currentTimeMillis())
+            .apply();
+    }
+
+    public static void setOpenedFromNotification(Context context, boolean fromNotif) {
+        prefs(context).edit().putBoolean(KEY_FROM_NOTIF, fromNotif).apply();
+    }
+
+    public static JSONObject consumeLaunchState(Context context) {
+        JSONObject result = new JSONObject();
+        SharedPreferences p = prefs(context);
+        boolean fromNotif = p.getBoolean(KEY_FROM_NOTIF, false);
+        String action = p.getString(KEY_PENDING_ACTION, "");
+        String callerId = p.getString(KEY_PENDING_CALLER_ID, "");
+        String callKey = p.getString(KEY_PENDING_CALL_KEY, "");
+        long ts = p.getLong(KEY_PENDING_TS, 0L);
+
+        boolean freshCallAction = !action.isEmpty() && (System.currentTimeMillis() - ts) < PENDING_CALL_TTL_MS;
+
+        try {
+            result.put("openFromNotification", fromNotif || freshCallAction);
+            result.put("pendingCallAction", freshCallAction ? action : "");
+            result.put("callerId", freshCallAction ? callerId : "");
+            result.put("callKey", freshCallAction ? callKey : "");
+        } catch (Exception ignored) {}
+
+        p.edit()
+            .remove(KEY_FROM_NOTIF)
+            .remove(KEY_PENDING_ACTION)
+            .remove(KEY_PENDING_CALLER_ID)
+            .remove(KEY_PENDING_CALL_KEY)
+            .remove(KEY_PENDING_TS)
+            .apply();
+
+        return result;
+    }
+
+    public static boolean postJsonAuthenticated(Context context, String path, JSONObject body) {
+        String authToken = getAuthToken(context);
+        if (authToken == null || authToken.isEmpty()) {
+            return false;
+        }
+
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(getServerUrl(context) + path);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(12000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setRequestProperty("Authorization", "Bearer " + authToken);
+
+            byte[] payload = (body != null ? body.toString() : "{}").getBytes(StandardCharsets.UTF_8);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload);
+            }
+
+            int status = conn.getResponseCode();
+            if (status >= 200 && status < 300) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+                    while (br.readLine() != null) {}
+                }
+                return true;
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+}

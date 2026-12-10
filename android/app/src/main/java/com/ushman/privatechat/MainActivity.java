@@ -1,6 +1,7 @@
 package com.ushman.privatechat;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,12 +19,19 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
 
     private static final int RUNTIME_PERMISSIONS_REQUEST_CODE = 1001;
+    private static volatile boolean appInForeground = false;
     private long lastBackPressTime = 0L;
+
+    public static boolean isAppInForeground() {
+        return appInForeground;
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(CallKeepAlivePlugin.class);
+        registerPlugin(PushBridgePlugin.class);
         super.onCreate(savedInstanceState);
+        handleNotificationIntent(getIntent());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -52,6 +60,51 @@ public class MainActivity extends BridgeActivity {
         }
 
         requestAppPermissionsIfNeeded();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        appInForeground = true;
+        CallRingtoneHelper.stop();
+        NotificationHelper.cancelIncomingCallNotification(this);
+        NotificationHelper.cancelMessageNotifications(this);
+    }
+
+    @Override
+    public void onPause() {
+        appInForeground = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleNotificationIntent(intent);
+    }
+
+    private void handleNotificationIntent(Intent intent) {
+        if (intent == null) return;
+        boolean fromNotif = intent.getBooleanExtra(NotificationHelper.EXTRA_FROM_NOTIFICATION, false);
+        String callAction = intent.getStringExtra(NotificationHelper.EXTRA_CALL_ACTION);
+        String callerId = intent.getStringExtra(NotificationHelper.EXTRA_CALLER_ID);
+        String callKey = intent.getStringExtra(NotificationHelper.EXTRA_CALL_KEY);
+
+        if (fromNotif) {
+            PushSessionStore.setOpenedFromNotification(this, true);
+            NotificationHelper.cancelMessageNotifications(this);
+        }
+
+        if ("answer".equals(callAction)) {
+            CallRingtoneHelper.stop();
+            NotificationHelper.cancelIncomingCallNotification(this);
+            PushSessionStore.setPendingCallAction(this, "answer", callerId, callKey);
+        }
+
+        if ((fromNotif || "answer".equals(callAction)) && this.bridge != null && this.bridge.getWebView() != null) {
+            String js = "if (typeof window.__onNativeNotificationLaunch === 'function') { window.__onNativeNotificationLaunch(); }";
+            this.bridge.getWebView().post(() -> this.bridge.getWebView().evaluateJavascript(js, null));
+        }
     }
 
     private void handleAppBackPress() {

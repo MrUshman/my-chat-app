@@ -4,7 +4,14 @@ const express = require('express');
 const Message = require('../models/Message');
 const User = require('../models/User');
 const { requireAuth } = require('../middleware/auth');
-const { isUserOnline } = require('../sockets/chatSocket');
+const {
+  isUserOnline,
+  shouldSendPush,
+  activeCallSessions,
+  recordCallMessage,
+  getCallKey,
+} = require('../sockets/chatSocket');
+const { sendFcmToUser, buildMessagePushPayload } = require('../services/fcmPush');
 
 const router = express.Router();
 
@@ -171,6 +178,13 @@ router.post('/', requireAuth, async (req, res) => {
       }
     }
 
+    if (shouldSendPush(otherUserId, io)) {
+      const pushData = buildMessagePushPayload(msgObj, req.user.displayName || req.user.username);
+      if (pushData) {
+        sendFcmToUser(otherUserId, pushData, { ttl: '60s' }).catch(() => {});
+      }
+    }
+
     res.status(201).json({
       success: true,
       messageId: message._id.toString(),
@@ -179,6 +193,40 @@ router.post('/', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('HTTP POST /api/messages error:', err.message);
     res.status(500).json({ error: 'Failed to send message.' });
+  }
+});
+
+// POST /api/messages/call-action — decline an incoming call from native Android notification
+router.post('/call-action', requireAuth, async (req, res) => {
+  try {
+    const { action, callerId, callKey: rawCallKey } = req.body || {};
+    if (action !== 'decline') {
+      return res.status(400).json({ error: 'Unsupported call action.' });
+    }
+
+    const io = req.app.get('io');
+    const userId = req.user._id.toString();
+    const callKey = rawCallKey || (callerId ? getCallKey(userId, callerId) : '');
+    const session = callKey ? activeCallSessions.get(callKey) : null;
+    const targetCallerId = (session && session.callerId) || callerId || '';
+
+    if (session) {
+      if (session.pushTimeout) clearTimeout(session.pushTimeout);
+      if (session.disconnectTimers) {
+        Object.values(session.disconnectTimers).forEach((t) => clearTimeout(t));
+      }
+      await recordCallMessage(io, session, 'declined', 0);
+      activeCallSessions.delete(callKey);
+    }
+
+    if (io && targetCallerId) {
+      io.to(targetCallerId.toString()).emit('call_rejected', { reason: 'declined' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('HTTP POST /api/messages/call-action error:', err.message);
+    res.status(500).json({ error: 'Failed to process call action.' });
   }
 });
 

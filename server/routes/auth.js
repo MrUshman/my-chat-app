@@ -143,8 +143,18 @@ router.post('/register', loginLimiter, async (req, res) => {
 // POST /api/auth/logout
 router.post('/logout', requireAuth, async (req, res) => {
   try {
-    // Update lastSeen before logging out
-    await User.findByIdAndUpdate(req.user._id, { lastSeen: new Date() });
+    const update = { lastSeen: new Date() };
+    const fcmToken = req.body && typeof req.body.fcmToken === 'string' ? req.body.fcmToken.trim() : '';
+
+    // Update lastSeen and optionally remove device FCM token before logging out
+    if (fcmToken) {
+      await User.findByIdAndUpdate(req.user._id, {
+        $set: update,
+        $pull: { fcmTokens: fcmToken },
+      });
+    } else {
+      await User.findByIdAndUpdate(req.user._id, update);
+    }
 
     res.clearCookie('chatToken', {
       path: '/',
@@ -157,6 +167,49 @@ router.post('/logout', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Logout error:', err.message);
     res.status(500).json({ error: 'Logout failed.' });
+  }
+});
+
+// POST /api/auth/fcm-token — register native Android FCM push token for installed APK user
+router.post('/fcm-token', requireAuth, async (req, res) => {
+  try {
+    const rawToken = req.body && typeof req.body.token === 'string' ? req.body.token.trim() : '';
+    if (!rawToken || rawToken.length < 20 || rawToken.length > 512) {
+      return res.status(400).json({ error: 'Valid FCM token is required.' });
+    }
+
+    const user = await User.findById(req.user._id).select('+fcmTokens');
+    if (!user) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    const existing = Array.isArray(user.fcmTokens) ? user.fcmTokens.filter(Boolean) : [];
+    const deduped = existing.filter(t => t !== rawToken);
+    deduped.push(rawToken);
+    // Keep at most the 5 most recent native device tokens per user
+    user.fcmTokens = deduped.slice(-5);
+    await user.save();
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Save FCM token error:', err.message);
+    res.status(500).json({ error: 'Failed to save push token.' });
+  }
+});
+
+// DELETE /api/auth/fcm-token — unregister device FCM token
+router.delete('/fcm-token', requireAuth, async (req, res) => {
+  try {
+    const rawToken = req.body && typeof req.body.token === 'string' ? req.body.token.trim() : '';
+    if (rawToken) {
+      await User.findByIdAndUpdate(req.user._id, {
+        $pull: { fcmTokens: rawToken },
+      });
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Delete FCM token error:', err.message);
+    res.status(500).json({ error: 'Failed to remove push token.' });
   }
 });
 

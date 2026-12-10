@@ -7,12 +7,64 @@
 
 const Message = require('../models/Message');
 const User = require('../models/User');
+const { sendFcmToUser, buildMessagePushPayload } = require('../services/fcmPush');
 
 // Track online users: Map<userIdString, Set<socketId>>
 const onlineUsers = new Map();
 
-// Active Call Sessions: Map<callKey, { callerId, calleeId, callType, startedAt, connected, connectedAt, logged }>
+// Track foreground visibility per socketId (true while page/app is visible in foreground)
+const socketForegroundMap = new Map();
+
+// Active Call Sessions: Map<callKey, { callerId, calleeId, callType, startedAt, connected, connectedAt, logged, offer, callerName, callerAvatar, pushTimeout }>
 const activeCallSessions = new Map();
+
+function shouldSendPush(userId, ioInstance) {
+  if (!userId) return false;
+  if (!isUserOnline(userId, ioInstance)) return true;
+
+  const uid = userId.toString();
+  if (ioInstance && ioInstance.sockets && ioInstance.sockets.sockets) {
+    for (const [sId, liveSocket] of ioInstance.sockets.sockets) {
+      if (liveSocket.connected && liveSocket.user?._id?.toString() === uid) {
+        if (socketForegroundMap.get(sId) !== false) {
+          return false; // User has an active foreground screen open
+        }
+      }
+    }
+  }
+  return true;
+}
+
+function getPendingCallForUser(userId) {
+  const uid = userId ? userId.toString() : '';
+  if (!uid) return null;
+  for (const [key, session] of activeCallSessions.entries()) {
+    if (
+      session.calleeId === uid &&
+      !session.connected &&
+      !session.logged &&
+      session.offer &&
+      Date.now() - session.startedAt.getTime() < 45000
+    ) {
+      return { callKey: key, session };
+    }
+  }
+  return null;
+}
+
+function emitPendingCallToSocket(socket, userId) {
+  const pending = getPendingCallForUser(userId);
+  if (!pending) return false;
+  const { session } = pending;
+  socket.emit('incoming_call', {
+    callerId: session.callerId,
+    callerName: session.callerName || 'Partner',
+    callerAvatar: session.callerAvatar || null,
+    callType: session.callType || 'audio',
+    offer: session.offer,
+  });
+  return true;
+}
 
 function getCallKey(id1, id2) {
   if (!id1 || !id2) return '';
@@ -175,6 +227,7 @@ function initChatSocket(io) {
 
     // Register this socket and join user room
     registerUser(userId, socket.id);
+    socketForegroundMap.set(socket.id, true);
 
     // Cancel any pending disconnect timers for this user across active call sessions
     for (const [key, session] of activeCallSessions.entries()) {
@@ -187,6 +240,9 @@ function initChatSocket(io) {
       }
     }
     socket.join(userId);
+
+    // If user opened/reconnected while an incoming call invite is pending (from FCM wake), deliver it now
+    emitPendingCallToSocket(socket, userId);
 
     // Send partner's current status directly to this user on connect
     try {
@@ -299,6 +355,14 @@ function initChatSocket(io) {
           });
         }
 
+        // Send high-priority FCM push if receiver is offline or backgrounded
+        if (shouldSendPush(otherUserId, io)) {
+          const pushData = buildMessagePushPayload(msgObj, user.displayName || user.username);
+          if (pushData) {
+            sendFcmToUser(otherUserId, pushData, { ttl: '60s' }).catch(() => {});
+          }
+        }
+
         ack?.({ success: true, messageId: message._id.toString() });
       } catch (err) {
         console.error('send_message error:', err.message);
@@ -357,6 +421,14 @@ function initChatSocket(io) {
             messageId: message._id.toString(),
             deliveredAt: now,
           });
+        }
+
+        // Send high-priority FCM push if receiver is offline or backgrounded
+        if (shouldSendPush(otherUserId, io)) {
+          const pushData = buildMessagePushPayload(msgObj, user.displayName || user.username);
+          if (pushData) {
+            sendFcmToUser(otherUserId, pushData, { ttl: '60s' }).catch(() => {});
+          }
         }
 
         ack?.({ success: true });
@@ -489,10 +561,19 @@ function initChatSocket(io) {
     // ─── Explicit Client Online / Visibility Return ────────────────────────
     socket.on('client_online', () => {
       registerUser(userId, socket.id);
+      socketForegroundMap.set(socket.id, true);
       socket.broadcast.emit('user_online', {
         userId,
         displayName: user.displayName,
       });
+    });
+
+    socket.on('app_visibility', (data) => {
+      socketForegroundMap.set(socket.id, Boolean(data && data.visible));
+    });
+
+    socket.on('check_pending_call', () => {
+      emitPendingCallToSocket(socket, userId);
     });
 
     // ─── Query Partner Status on Demand (Instant Sync) ─────────────────────
@@ -521,30 +602,68 @@ function initChatSocket(io) {
         const otherUserId = otherUser._id.toString();
 
         const isOnline = isUserOnline(otherUserId, io);
-        if (!isOnline) {
+        const tokenDoc = await User.findById(otherUser._id).select('+fcmTokens').lean();
+        const hasFcmTokens = Array.isArray(tokenDoc?.fcmTokens) && tokenDoc.fcmTokens.length > 0;
+
+        if (!isOnline && !hasFcmTokens) {
           return ack?.({ error: 'Partner is offline', offline: true });
         }
 
         const callKey = getCallKey(userId, otherUserId);
-        activeCallSessions.set(callKey, {
+        const prevSession = activeCallSessions.get(callKey);
+        if (prevSession && prevSession.pushTimeout) {
+          clearTimeout(prevSession.pushTimeout);
+        }
+
+        const session = {
           callerId: userId,
           calleeId: otherUserId,
-          callType: callType || 'audio',
-          startedAt: new Date(),
-          connected: false,
-          connectedAt: null,
-          logged: false,
-        });
-
-        io.to(otherUserId).emit('incoming_call', {
-          callerId: userId,
           callerName: user.displayName || user.username,
           callerAvatar: user.profileImage || null,
           callType: callType || 'audio',
           offer,
-        });
+          startedAt: new Date(),
+          connected: false,
+          connectedAt: null,
+          logged: false,
+          pushTimeout: null,
+        };
+        activeCallSessions.set(callKey, session);
 
-        ack?.({ success: true, partnerOnline: true });
+        if (isOnline) {
+          io.to(otherUserId).emit('incoming_call', {
+            callerId: userId,
+            callerName: session.callerName,
+            callerAvatar: session.callerAvatar,
+            callType: session.callType,
+            offer,
+          });
+        }
+
+        if (shouldSendPush(otherUserId, io) && hasFcmTokens) {
+          sendFcmToUser(otherUserId, {
+            type: 'call',
+            callKey,
+            callerId: userId,
+            callerName: session.callerName,
+            callType: session.callType,
+            timestamp: String(Date.now()),
+          }, { ttl: '45s' }).catch(() => {});
+
+          if (!isOnline) {
+            session.pushTimeout = setTimeout(() => {
+              const current = activeCallSessions.get(callKey);
+              if (current === session && !current.connected && !current.logged) {
+                recordCallMessage(io, current, 'missed', 0);
+                activeCallSessions.delete(callKey);
+                io.to(userId).emit('call_rejected', { reason: 'no_answer' });
+                sendFcmToUser(otherUserId, { type: 'call_ended', callKey }, { ttl: '30s' }).catch(() => {});
+              }
+            }, 43000);
+          }
+        }
+
+        ack?.({ success: true, partnerOnline: isOnline, wakingViaPush: !isOnline && hasFcmTokens });
       } catch (err) {
         console.error('call_user socket error:', err.message);
         ack?.({ error: 'Call signaling failed' });
@@ -565,9 +684,15 @@ function initChatSocket(io) {
       const callKey = getCallKey(userId, callerId);
       const session = activeCallSessions.get(callKey);
       if (session) {
+        if (session.pushTimeout) {
+          clearTimeout(session.pushTimeout);
+          session.pushTimeout = null;
+        }
         session.connected = true;
         session.connectedAt = new Date();
       }
+
+      sendFcmToUser(userId, { type: 'call_ended', callKey }, { ttl: '30s' }).catch(() => {});
 
       if (callerId) {
         io.to(callerId).emit('call_accepted', { answer });
@@ -581,10 +706,13 @@ function initChatSocket(io) {
       const callKey = getCallKey(userId, callerId);
       const session = activeCallSessions.get(callKey);
       if (session) {
+        if (session.pushTimeout) clearTimeout(session.pushTimeout);
         const status = reason === 'declined' ? 'declined' : 'missed';
         recordCallMessage(io, session, status, 0);
         activeCallSessions.delete(callKey);
       }
+
+      sendFcmToUser(userId, { type: 'call_ended', callKey }, { ttl: '30s' }).catch(() => {});
 
       if (callerId) {
         io.to(callerId).emit('call_rejected', { reason });
@@ -623,6 +751,7 @@ function initChatSocket(io) {
         const callKey = getCallKey(userId, otherId);
         const session = activeCallSessions.get(callKey);
         if (session) {
+          if (session.pushTimeout) clearTimeout(session.pushTimeout);
           if (session.disconnectTimers) {
             Object.values(session.disconnectTimers).forEach((t) => clearTimeout(t));
           }
@@ -631,6 +760,8 @@ function initChatSocket(io) {
           recordCallMessage(io, session, status, dur);
           activeCallSessions.delete(callKey);
         }
+        // Cancel any ringing FCM incoming call notification on partner's phone
+        sendFcmToUser(otherId, { type: 'call_ended', callKey }, { ttl: '30s' }).catch(() => {});
         // Always emit to partner user room AND broadcast to all sockets
         io.to(otherId).emit('call_ended', { durationSec, callType });
       }
@@ -639,6 +770,7 @@ function initChatSocket(io) {
 
     // ─── Explicit Client Offline Event (on tab close/hide) ───────────────────
     socket.on('client_offline', async () => {
+      socketForegroundMap.delete(socket.id);
       unregisterUser(userId, socket.id);
       if (!isUserOnline(userId, io, socket.id)) {
         onlineUsers.delete(userId);
@@ -654,6 +786,7 @@ function initChatSocket(io) {
     socket.on('disconnect', async (reason) => {
       console.log(`🔌 ${user.displayName} disconnected [${socket.id}] Reason: ${reason}`);
 
+      socketForegroundMap.delete(socket.id);
       unregisterUser(userId, socket.id);
 
       // Give a 45s grace period for socket reconnect rather than instantly killing active call
@@ -694,4 +827,12 @@ function initChatSocket(io) {
   });
 }
 
-module.exports = { initChatSocket, isUserOnline, onlineUsers };
+module.exports = {
+  initChatSocket,
+  isUserOnline,
+  onlineUsers,
+  shouldSendPush,
+  activeCallSessions,
+  recordCallMessage,
+  getCallKey,
+};

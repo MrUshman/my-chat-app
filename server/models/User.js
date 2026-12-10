@@ -41,6 +41,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: 'floating-hearts',
     },
+    fcmTokens: {
+      type: [String],
+      default: [],
+      select: false,
+    },
   },
   {
     timestamps: true,

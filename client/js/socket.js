@@ -36,6 +36,14 @@ function initSocket() {
     // Hide banner after 2s
     setTimeout(() => hideBanner(), 2000);
 
+    // Tell server current foreground visibility & request any pending push-woken incoming call
+    try {
+      socket.emit('app_visibility', { visible: document.visibilityState === 'visible' });
+      if (window.Capacitor?.isNativePlatform?.()) {
+        socket.emit('check_pending_call');
+      }
+    } catch (_) {}
+
     // Re-fetch any missed messages on reconnect
     if (window.Chat) {
       window.Chat.onReconnect();
@@ -135,10 +143,19 @@ function initSocket() {
           socket.connect();
         } else if (socket.connected) {
           try { socket.emit('client_online'); } catch(e) {}
+          try { socket.emit('app_visibility', { visible: true }); } catch(e) {}
           try { socket.emit('get_partner_status'); } catch(e) {}
         }
       }
+      try {
+        if (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.PushBridge) {
+          window.Capacitor.Plugins.PushBridge.clearMessageNotifications().catch(() => {});
+        }
+      } catch (_) {}
     } else if (document.visibilityState === 'hidden') {
+      try {
+        if (socket && socket.connected) socket.emit('app_visibility', { visible: false });
+      } catch (_) {}
       if (backgroundOfflineTimer) clearTimeout(backgroundOfflineTimer);
       backgroundOfflineTimer = setTimeout(() => {
         const inCall = window.CallManager && typeof window.CallManager.isCallActive === 'function' && window.CallManager.isCallActive();

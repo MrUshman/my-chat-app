@@ -31,3 +31,6 @@ server/backup_*.json
 
 # Temporary / Scratch
 scratch/
+
+# Firebase Android client config (injected in CI via ANDROID_GOOGLE_SERVICES_JSON secret)
+android/app/google-services.json

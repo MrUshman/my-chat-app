@@ -1251,6 +1251,18 @@
       window.ChatSocket.emit('call_ringing', { callerId });
     }
 
+    // Auto-answer immediately if the user already tapped "Answer" on the native call notification
+    const pendingNative = window.__pendingNativeCallAction;
+    if (pendingNative && pendingNative.action === 'answer' && (Date.now() - (pendingNative.ts || 0) < 45000)) {
+      window.__pendingNativeCallAction = null;
+      setTimeout(() => {
+        if (callState === 'ringing' && incomingOfferData) {
+          acceptIncomingCall();
+        }
+      }, 80);
+      return;
+    }
+
     // Auto-timeout after 40s (missed call)
     if (incomingCallTimeout) clearTimeout(incomingCallTimeout);
     incomingCallTimeout = setTimeout(() => {
@@ -2402,6 +2414,12 @@
       handleIncomingCall(data);
     });
 
+    if (window.Capacitor?.isNativePlatform?.()) {
+      try {
+        window.ChatSocket.emit('check_pending_call');
+      } catch (_) {}
+    }
+
     // 2. Outgoing Call Ringing (callee received the offer)
     window.ChatSocket.on('call_ringing', () => {
       console.log('🔔 Call is ringing on remote device');
@@ -2846,12 +2864,25 @@
     initCallUI();
   }
 
+  function handleNativeLaunchAction(state) {
+    if (!state || state.pendingCallAction !== 'answer') return;
+    if (callState === 'ringing' && incomingOfferData) {
+      window.__pendingNativeCallAction = null;
+      acceptIncomingCall();
+      return;
+    }
+    if (window.ChatSocket) {
+      try { window.ChatSocket.emit('check_pending_call'); } catch (_) {}
+    }
+  }
+
   // Export CallManager on window
   window.CallManager = {
     startVoiceCall: () => initiateCall('audio'),
     startVideoCall: () => initiateCall('video'),
     endCurrentCall: () => endCall(true),
     minimizeCall: () => minimizeCall(),
+    handleNativeLaunchAction,
     isMinimized: () => isCallMinimized,
     getState: () => callState,
     isCallActive: () => callState !== 'idle',
