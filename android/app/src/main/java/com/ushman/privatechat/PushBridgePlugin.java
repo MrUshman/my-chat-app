@@ -23,8 +23,12 @@ public class PushBridgePlugin extends Plugin {
         String token = call.getString("token", "");
         String serverUrl = call.getString("serverUrl", "https://my-chat-app-87ys.onrender.com");
         String selfName = call.getString("selfName", "");
+        String sharedKeyBase64 = call.getString("sharedKeyBase64", "");
 
         PushSessionStore.saveSession(context, token, serverUrl, selfName);
+        if (sharedKeyBase64 != null && !sharedKeyBase64.isEmpty()) {
+            PushSessionStore.saveSharedE2EEKey(context, sharedKeyBase64);
+        }
         NotificationHelper.ensureChannels(context);
 
         boolean firebaseConfigured = false;

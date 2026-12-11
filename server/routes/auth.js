@@ -22,8 +22,8 @@ const loginLimiter = rateLimit({
 });
 
 // Helper to set JWT cookie
-function setAuthCookie(res, userId) {
-  const token = jwt.sign({ userId }, process.env.JWT_SECRET, {
+function setAuthCookie(res, userId, tokenVersion = 0) {
+  const token = jwt.sign({ userId, tokenVersion }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '15d',
   });
 
@@ -63,7 +63,7 @@ router.post('/login', loginLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid username or password.' });
     }
 
-    const token = setAuthCookie(res, user._id);
+    const token = setAuthCookie(res, user._id, user.tokenVersion || 0);
 
     res.json({
       success: true,
@@ -81,13 +81,13 @@ async function getPartnerForUser(user) {
   if (!user) return null;
   const username = user.username ? user.username.toLowerCase().trim() : '';
   if (username === 'usman') {
-    const p = await User.findOne({ username: 'rehnuma' }).select('username displayName profileImage lastSeen createdAt').lean();
+    const p = await User.findOne({ username: 'rehnuma' }).select('username displayName profileImage lastSeen e2eePublicKey createdAt').lean();
     if (p) return p;
   } else if (username === 'rehnuma') {
-    const p = await User.findOne({ username: 'usman' }).select('username displayName profileImage lastSeen createdAt').lean();
+    const p = await User.findOne({ username: 'usman' }).select('username displayName profileImage lastSeen e2eePublicKey createdAt').lean();
     if (p) return p;
   }
-  return User.findOne({ _id: { $ne: user._id } }).select('username displayName profileImage lastSeen createdAt').lean();
+  return User.findOne({ _id: { $ne: user._id } }).select('username displayName profileImage lastSeen e2eePublicKey createdAt').lean();
 }
 
 // POST /api/auth/register
@@ -127,7 +127,7 @@ router.post('/register', loginLimiter, async (req, res) => {
 
     await user.setPassword(password);
     await user.save();
-    const token = setAuthCookie(res, user._id);
+    const token = setAuthCookie(res, user._id, user.tokenVersion || 0);
 
     res.json({
       success: true,
@@ -147,7 +147,12 @@ router.post('/logout', requireAuth, async (req, res) => {
     const fcmToken = req.body && typeof req.body.fcmToken === 'string' ? req.body.fcmToken.trim() : '';
 
     // Update lastSeen and optionally remove device FCM token before logging out
-    if (fcmToken) {
+    if (req.body && req.body.revokeAll === true) {
+      await User.findByIdAndUpdate(req.user._id, {
+        $set: { ...update, fcmTokens: [] },
+        $inc: { tokenVersion: 1 },
+      });
+    } else if (fcmToken) {
       await User.findByIdAndUpdate(req.user._id, {
         $set: update,
         $pull: { fcmTokens: fcmToken },
@@ -215,6 +220,86 @@ router.delete('/fcm-token', requireAuth, async (req, res) => {
 
 const { isUserOnline } = require('../sockets/chatSocket');
 
+// POST /api/auth/revoke-sessions — invalidate all other logged-in devices immediately
+router.post('/revoke-sessions', requireAuth, async (req, res) => {
+  try {
+    const updated = await User.findByIdAndUpdate(
+      req.user._id,
+      { $inc: { tokenVersion: 1 }, $set: { fcmTokens: [] } },
+      { new: true }
+    ).select('tokenVersion');
+
+    const newVersion = updated?.tokenVersion || 1;
+    const token = setAuthCookie(res, req.user._id, newVersion);
+    res.json({ success: true, token });
+  } catch (err) {
+    console.error('Revoke sessions error:', err.message);
+    res.status(500).json({ error: 'Failed to revoke other sessions.' });
+  }
+});
+
+// POST /api/auth/e2ee-keys — save user's ECDH public key & passphrase-encrypted private key bundle
+router.post('/e2ee-keys', requireAuth, async (req, res) => {
+  try {
+    const { publicKey, encryptedPrivateKey } = req.body || {};
+    if (typeof publicKey !== 'string' || publicKey.length > 2048 ||
+        typeof encryptedPrivateKey !== 'string' || encryptedPrivateKey.length > 4096) {
+      return res.status(400).json({ error: 'Invalid E2EE key payload.' });
+    }
+
+    let parsedPub;
+    let parsedPriv;
+    try {
+      parsedPub = JSON.parse(publicKey);
+      parsedPriv = JSON.parse(encryptedPrivateKey);
+    } catch (_) {
+      return res.status(400).json({ error: 'E2EE keys must be valid JSON.' });
+    }
+
+    if (
+      !parsedPub ||
+      parsedPub.kty !== 'EC' ||
+      parsedPub.crv !== 'P-256' ||
+      typeof parsedPub.x !== 'string' ||
+      typeof parsedPub.y !== 'string' ||
+      parsedPub.d !== undefined
+    ) {
+      return res.status(400).json({ error: 'Invalid ECDH P-256 public key.' });
+    }
+
+    if (
+      !parsedPriv ||
+      parsedPriv.v !== 1 ||
+      typeof parsedPriv.salt !== 'string' ||
+      typeof parsedPriv.iv !== 'string' ||
+      typeof parsedPriv.ciphertext !== 'string'
+    ) {
+      return res.status(400).json({ error: 'Invalid encrypted private key bundle.' });
+    }
+
+    await User.findByIdAndUpdate(req.user._id, {
+      $set: {
+        e2eePublicKey: publicKey,
+        e2eeEncryptedPrivateKey: encryptedPrivateKey,
+      },
+    });
+
+    const io = req.app.get('io');
+    const partner = await getPartnerForUser(req.user);
+    if (io && partner) {
+      io.to(partner._id.toString()).emit('partner_e2ee_updated', {
+        userId: req.user._id.toString(),
+        e2eePublicKey: publicKey,
+      });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Save E2EE keys error:', err.message);
+    res.status(500).json({ error: 'Failed to save encryption keys.' });
+  }
+});
+
 // GET /api/auth/me — check if currently logged in and fetch partner in single fast query
 router.get('/me', requireAuth, async (req, res) => {
   try {
@@ -222,13 +307,18 @@ router.get('/me', requireAuth, async (req, res) => {
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
 
-    const partner = await getPartnerForUser(req.user);
+    const [fullUser, partner] = await Promise.all([
+      User.findById(req.user._id)
+        .select('username displayName profileImage lastSeen currentTheme currentMotion e2eePublicKey e2eeEncryptedPrivateKey createdAt')
+        .lean(),
+      getPartnerForUser(req.user),
+    ]);
 
     const io = req.app.get('io');
     const partnerOnline = partner ? isUserOnline(partner._id.toString(), io) : false;
 
     res.json({
-      user: req.user,
+      user: fullUser || req.user,
       partner: partner || null,
       partnerOnline,
     });

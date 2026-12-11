@@ -264,6 +264,12 @@ function initSocket() {
     }
   });
 
+  socket.on('partner_e2ee_updated', (data) => {
+    if (window.Chat && window.Chat.onPartnerE2EEUpdated) {
+      window.Chat.onPartnerE2EEUpdated(data);
+    }
+  });
+
   return socket;
 }
 

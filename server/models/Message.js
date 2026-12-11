@@ -42,11 +42,11 @@ const messageSchema = new mongoose.Schema(
         default: 0,
       },
     },
-    // Text content (for type='text' or call label)
+    // Text content (plaintext or e2ee:v1:... ciphertext for type='text' / call label)
     text: {
       type: String,
       default: null,
-      maxlength: 5000,
+      maxlength: 12000,
     },
     // URL to access the media (served via /api/media/:id)
     mediaUrl: {

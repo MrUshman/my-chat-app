@@ -33,9 +33,17 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Session expired. Please login again.' });
     }
 
-    const user = await User.findById(payload.userId).select('username displayName profileImage').lean();
+    const user = await User.findById(payload.userId)
+      .select('username displayName profileImage e2eePublicKey tokenVersion')
+      .lean();
     if (!user) {
       return res.status(401).json({ error: 'User not found' });
+    }
+
+    const userVer = user.tokenVersion || 0;
+    const tokenVer = payload.tokenVersion || 0;
+    if (tokenVer !== userVer) {
+      return res.status(401).json({ error: 'Session revoked. Please login again.' });
     }
 
     req.user = user;
@@ -74,6 +82,13 @@ async function requireAuthSocket(socket, next) {
     if (!user) {
       console.warn('⚠️ Socket auth failed: User not found in DB:', payload.userId);
       return next(new Error('User not found'));
+    }
+
+    const userVer = user.tokenVersion || 0;
+    const tokenVer = payload.tokenVersion || 0;
+    if (tokenVer !== userVer) {
+      console.warn('⚠️ Socket auth failed: Token revoked for user:', payload.userId);
+      return next(new Error('Session revoked'));
     }
 
     socket.user = user;

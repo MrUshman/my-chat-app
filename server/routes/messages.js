@@ -127,7 +127,8 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Message text is required.' });
     }
 
-    if (text.length > 5000) {
+    const maxLen = text.startsWith('e2ee:v1:') ? 12000 : 5000;
+    if (text.length > maxLen) {
       return res.status(400).json({ error: 'Message is too long.' });
     }
 

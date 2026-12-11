@@ -46,6 +46,19 @@ const userSchema = new mongoose.Schema(
       default: [],
       select: false,
     },
+    e2eePublicKey: {
+      type: String,
+      default: null,
+    },
+    e2eeEncryptedPrivateKey: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
@@ -63,7 +76,7 @@ userSchema.methods.comparePassword = async function (candidatePassword) {
   return bcrypt.compare(candidatePassword, this.passwordHash);
 };
 
-// Never expose passwordHash in JSON responses
+// Never expose passwordHash or encrypted private key in safe user object
 userSchema.methods.toSafeObject = function () {
   return {
     _id: this._id,
@@ -71,6 +84,7 @@ userSchema.methods.toSafeObject = function () {
     displayName: this.displayName,
     profileImage: this.profileImage,
     lastSeen: this.lastSeen,
+    e2eePublicKey: this.e2eePublicKey || null,
     createdAt: this.createdAt,
   };
 };

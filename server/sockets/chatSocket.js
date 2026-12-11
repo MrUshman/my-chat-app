@@ -305,7 +305,8 @@ function initChatSocket(io) {
           return ack?.({ error: 'Message text is required.' });
         }
 
-        if (text.length > 5000) {
+        const maxLen = text.startsWith('e2ee:v1:') ? 12000 : 5000;
+        if (text.length > maxLen) {
           return ack?.({ error: 'Message too long.' });
         }
 

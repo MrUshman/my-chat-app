@@ -10,6 +10,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const compression = require('compression');
 const cookieParser = require('cookie-parser');
+const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
 
 const { connectDatabase } = require('./config/database');
@@ -100,9 +101,17 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: isProduction ? 180 : 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please slow down.' },
+});
+
 app.use('/api/auth', authRoutes);
-app.use('/api/messages', messageRoutes);
-app.use('/api/media', mediaRoutes);
+app.use('/api/messages', apiLimiter, messageRoutes);
+app.use('/api/media', apiLimiter, mediaRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

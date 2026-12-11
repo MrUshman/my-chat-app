@@ -50,7 +50,8 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
                 return;
             }
             String senderName = data.get("senderName");
-            String body = data.get("body");
+            String rawBody = data.get("body");
+            String body = PushSessionStore.decryptE2EEText(appCtx, rawBody);
             long timestamp = System.currentTimeMillis();
             try {
                 String rawTs = data.get("timestamp");
