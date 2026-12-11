@@ -34,9 +34,8 @@ public class NotificationReplyReceiver extends BroadcastReceiver {
 
         executor.execute(() -> {
             try {
-                String wireText = PushSessionStore.encryptE2EEText(appCtx, replyText);
                 JSONObject body = new JSONObject();
-                body.put("text", wireText);
+                body.put("text", replyText);
                 body.put("clientMessageId", "push-reply-" + System.currentTimeMillis());
 
                 boolean sent = PushSessionStore.postJsonAuthenticated(appCtx, "/api/messages", body);

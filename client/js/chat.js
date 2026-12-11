@@ -34,7 +34,6 @@ let isLoadingMessages = false;
 let unreadMessageIds = [];            // Accumulate before sending read receipt
 const clientToRealIdMap = new Map();
 const pendingStatusUpdates = new Map();
-const renderedMessageObjects = new Map();
 
 // ─── Perf: O(1) cached DOM pointers (avoid querySelectorAll on every render) ─
 let _lastMsgWrapper = null;   // Last rendered .message-wrapper element
@@ -123,35 +122,16 @@ function saveMessagesToCache(messages) {
   try {
     if (Array.isArray(messages) && messages.length > 0 && currentUser?._id) {
       const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      // Store up to 50 latest messages (keeping ciphertext encrypted on disk)
-      const valid = messages
-        .filter(m => new Date(m.createdAt).getTime() >= cutoff)
-        .slice(-50)
-        .map(m => {
-          const copy = { ...m };
-          if (copy._rawEncryptedText) {
-            copy.text = copy._rawEncryptedText;
-            delete copy._rawEncryptedText;
-          }
-          if (copy.replyTo && copy.replyTo._rawEncryptedText) {
-            copy.replyTo = { ...copy.replyTo, text: copy.replyTo._rawEncryptedText };
-            delete copy.replyTo._rawEncryptedText;
-          }
-          return copy;
-        });
+      const valid = messages.filter(m => new Date(m.createdAt).getTime() >= cutoff).slice(-50);
       localStorage.setItem('cached_messages', JSON.stringify(valid));
       localStorage.setItem('cached_messages_user', currentUser._id);
     }
   } catch (e) {}
 }
 
-async function clearAndRenderInitialMessages(messages) {
-  if (window.E2EE && window.E2EE.decryptMessageList) {
-    await window.E2EE.decryptMessageList(messages);
-  }
+function clearAndRenderInitialMessages(messages) {
   // Clear any existing cached messages to prevent order inversion or duplicates
   renderedMessageIds.clear();
-  renderedMessageObjects.clear();
   _lastMsgWrapper = null;   // Reset O(1) cache
   _lastDateLabel = null;
   const elementsToRemove = chatMessages.querySelectorAll('.message-wrapper, .date-separator');
@@ -196,7 +176,6 @@ async function init() {
   setupMobileBackButtonHandling();
   setupPWAInstall();
   setupAppLock();
-  setupE2EEUI();
 
   // Clear unread badge when user opens/focuses app
   window.addEventListener('focus', () => {
@@ -227,10 +206,10 @@ async function init() {
         displayName: user.displayName,
         profileImage: user.profileImage,
         lastSeen: user.lastSeen,
-        e2eePublicKey: user.e2eePublicKey || null,
       }));
       updateMyProfileUI();
       setupNotificationPermission();
+      syncNativePushBridge();
 
       // Sync theme with server
       const activeTheme = user.currentTheme || localStorage.getItem('chat_theme') || 'purple';
@@ -249,9 +228,6 @@ async function init() {
       } else {
         setPartnerOnline(false, null);
       }
-
-      await initE2EESession(user, partnerUser);
-      await syncNativePushBridge();
     })
     .catch((err) => {
       console.error('Init auth error:', err);
@@ -338,10 +314,6 @@ async function loadMessages(before = null, limit = 50) {
     if (!res.ok) throw new Error('Failed to load messages');
 
     const { messages, hasMore } = await res.json();
-
-    if (window.E2EE && window.E2EE.decryptMessageList) {
-      await window.E2EE.decryptMessageList(messages);
-    }
 
     hasMoreMessages = Boolean(hasMore);
 
@@ -512,7 +484,6 @@ function renderMessage(msg, position = 'append', container = null) {
   // Dedup check
   if (renderedMessageIds.has(msg._id)) return;
   renderedMessageIds.add(msg._id);
-  renderedMessageObjects.set(msg._id, msg);
 
   // Normalize IDs to strings for safe comparison (MongoDB ObjectId vs string)
   const senderIdStr = (msg.senderId?._id || msg.senderId)?.toString();
@@ -576,12 +547,7 @@ function renderMessage(msg, position = 'append', container = null) {
   let bubbleContent = '';
 
   if (msg.type === 'text') {
-    let displayText = msg.text;
-    if (window.E2EE && window.E2EE.isEncrypted && window.E2EE.isEncrypted(displayText)) {
-      msg._rawEncryptedText = displayText;
-      displayText = '🔒 Encrypted message';
-    }
-    bubbleContent = `<div class="message-bubble">${escapeHtml(displayText)}</div>`;
+    bubbleContent = `<div class="message-bubble">${escapeHtml(msg.text)}</div>`;
   } else if (msg.type === 'image') {
     const safeUrl = sanitizeMediaUrl(msg.mediaUrl);
     if (msg.mediaDeleted || !safeUrl) {
@@ -723,12 +689,7 @@ function renderMessage(msg, position = 'append', container = null) {
   if (msg.replyTo) {
     const rMsg = msg.replyTo;
     const rSenderName = rMsg.senderId?.displayName || rMsg.senderId?.username || 'User';
-    let rText = rMsg.text;
-    if (window.E2EE && window.E2EE.isEncrypted && window.E2EE.isEncrypted(rText)) {
-      rMsg._rawEncryptedText = rText;
-      rText = '🔒 Encrypted message';
-    }
-    const rSnippet = rMsg.deletedForEveryone ? '🚫 Message deleted' : (rText || (rMsg.type === 'image' ? '📷 Photo' : rMsg.type === 'video' ? '🎥 Video' : '🎙️ Voice message'));
+    const rSnippet = rMsg.deletedForEveryone ? '🚫 Message deleted' : (rMsg.text || (rMsg.type === 'image' ? '📷 Photo' : rMsg.type === 'video' ? '🎥 Video' : '🎙️ Voice message'));
     quotedCardHtml = `
       <div class="quoted-message-card" data-reply-id="${rMsg._id || ''}">
         <span class="quoted-sender-name">${escapeHtml(rSenderName)}</span>
@@ -983,13 +944,7 @@ async function sendMessage() {
   scrollToBottom();
 
   try {
-    const wireText = (window.E2EE && window.E2EE.encryptText)
-      ? await window.E2EE.encryptText(text)
-      : text;
-    if (wireText !== text) {
-      optimisticMsg._rawEncryptedText = wireText;
-    }
-    const response = await window.ChatSocket.sendTextMessage(wireText, clientMessageId, replyToId);
+    const response = await window.ChatSocket.sendTextMessage(text, clientMessageId, replyToId);
 
     if (response?.messageId) {
       const realId = response.messageId.toString();
@@ -1255,7 +1210,6 @@ async function syncNativePushBridge() {
       token: localStorage.getItem('chatToken') || '',
       serverUrl: window.location.origin,
       selfName: (currentUser && (currentUser.displayName || currentUser.username)) || '',
-      sharedKeyBase64: (window.E2EE && window.E2EE.exportSharedKeyBase64) ? window.E2EE.exportSharedKeyBase64() : '',
     });
 
     if (res && res.fcmToken) {
@@ -1308,11 +1262,8 @@ function setupNotificationPermission() {
 
 // ─── Receive Message ──────────────────────────────────────────────
 
-async function onReceiveMessage(msg) {
+function onReceiveMessage(msg) {
   if (!msg || !msg._id) return;
-  if (window.E2EE && window.E2EE.decryptMessageObject) {
-    await window.E2EE.decryptMessageObject(msg);
-  }
   const realId = msg._id.toString();
 
   // Dedup: if we already rendered this (optimistic or past), update its status and skip duplicate render
@@ -2566,9 +2517,6 @@ function logout() {
   if (pushBridge) {
     try { pushBridge.clearSession().catch(() => {}); } catch (_) {}
   }
-  if (window.E2EE && window.E2EE.clearLocalKeys) {
-    try { window.E2EE.clearLocalKeys().catch(() => {}); } catch (_) {}
-  }
 
   // 1. Instantly clear all tokens and caches
   localStorage.removeItem('chatToken');
@@ -3539,13 +3487,6 @@ function handleBackButton() {
     return true;
   }
 
-  // 6b-2. End-to-End Encryption Modal
-  const e2eeModal = document.getElementById('e2eeModal');
-  if (e2eeModal && e2eeModal.style.display === 'flex') {
-    e2eeModal.style.display = 'none';
-    return true;
-  }
-
   // 6c. Emoji Picker
   const emojiPicker = document.getElementById('emojiPicker');
   if (emojiPicker && (emojiPicker.classList.contains('open') || emojiPicker.style.display === 'block')) {
@@ -3659,213 +3600,6 @@ function setupMobileBackButtonHandling() {
   });
 }
 
-// ─── End-to-End Encryption UI & Session Sync ─────────────────────
-
-let currentE2EEMode = 'ready'; // 'needs_setup' | 'needs_unlock' | 'ready' | 'waiting_partner'
-
-async function reDecryptRenderedMessages() {
-  if (!window.E2EE || !window.E2EE.decryptMessageObject) return;
-  for (const [id, msg] of renderedMessageObjects.entries()) {
-    await window.E2EE.decryptMessageObject(msg);
-    const mappedId = clientToRealIdMap.get(id) || id;
-    const wrapper = chatMessages.querySelector(`[data-message-id="${id}"], [data-message-id="${mappedId}"]`);
-    if (!wrapper) continue;
-    if (msg.type === 'text' && !msg.deletedForEveryone) {
-      const bubble = wrapper.querySelector('.message-bubble');
-      if (bubble) bubble.textContent = msg.text || '';
-    }
-    if (msg.replyTo && !msg.replyTo.deletedForEveryone) {
-      const snippet = wrapper.querySelector('.quoted-snippet-text');
-      if (snippet && msg.replyTo.text) snippet.textContent = msg.replyTo.text;
-    }
-  }
-}
-
-function renderE2EEModalState() {
-  const titleEl = document.getElementById('e2eeModalTitle');
-  const statusBanner = document.getElementById('e2eeStatusBanner');
-  const passSec = document.getElementById('e2eePassphraseSection');
-  const hintEl = document.getElementById('e2eePassphraseHint');
-  const confirmWrap = document.getElementById('e2eePassphraseConfirmWrap');
-  const submitBtn = document.getElementById('e2eePassphraseSubmitBtn');
-  const activeSec = document.getElementById('e2eeActiveSection');
-  const safetyBox = document.getElementById('e2eeSafetyNumberBox');
-  const errEl = document.getElementById('e2eePassphraseError');
-  const passInput = document.getElementById('e2eePassphraseInput');
-  const confirmInput = document.getElementById('e2eePassphraseConfirm');
-
-  if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
-  if (passInput) passInput.value = '';
-  if (confirmInput) confirmInput.value = '';
-
-  const st = window.E2EE ? window.E2EE.getStatus() : {};
-
-  if (currentE2EEMode === 'needs_setup') {
-    if (titleEl) titleEl.textContent = 'Set Encryption Passphrase 🔐';
-    if (statusBanner) statusBanner.textContent = 'Create a personal secret passphrase once. Messages will be encrypted end-to-end on your device (website & APK).';
-    if (passSec) passSec.style.display = 'block';
-    if (activeSec) activeSec.style.display = 'none';
-    if (confirmWrap) confirmWrap.style.display = 'block';
-    if (hintEl) hintEl.textContent = 'Remember this passphrase — you will only need it when signing in on a new phone or browser.';
-    if (submitBtn) submitBtn.innerHTML = '<span>🔐 Enable End-to-End Encryption</span>';
-  } else if (currentE2EEMode === 'needs_unlock') {
-    if (titleEl) titleEl.textContent = 'Unlock Encryption Keys 🔑';
-    if (statusBanner) statusBanner.textContent = 'Enter your personal encryption passphrase to unlock your private chats on this device.';
-    if (passSec) passSec.style.display = 'block';
-    if (activeSec) activeSec.style.display = 'none';
-    if (confirmWrap) confirmWrap.style.display = 'none';
-    if (hintEl) hintEl.textContent = 'Your passphrase never leaves this device — it decrypts your backup key locally.';
-    if (submitBtn) submitBtn.innerHTML = '<span>🔓 Unlock Messages</span>';
-  } else {
-    if (titleEl) titleEl.textContent = 'End-to-End Encryption 🔒';
-    if (passSec) passSec.style.display = 'none';
-    if (activeSec) activeSec.style.display = 'block';
-    if (st.isReady) {
-      if (statusBanner) statusBanner.textContent = 'Active 🔐 All new text messages, replies, and push previews are AES-256-GCM end-to-end encrypted.';
-      if (safetyBox) safetyBox.textContent = st.safetyNumber || 'Active';
-    } else {
-      if (statusBanner) statusBanner.textContent = 'Your key is ready! Waiting for your partner to enable End-to-End Encryption on their device.';
-      if (safetyBox) safetyBox.textContent = 'Waiting for partner to enable encryption...';
-    }
-  }
-}
-
-function openE2EEModal() {
-  renderE2EEModalState();
-  const modal = document.getElementById('e2eeModal');
-  if (modal) modal.style.display = 'flex';
-}
-
-async function initE2EESession(user, partnerUser) {
-  if (!window.E2EE || !window.E2EE.initForSession) return;
-  const res = await window.E2EE.initForSession(user, partnerUser);
-  currentE2EEMode = res.status;
-
-  if (res.status === 'ready' || res.status === 'waiting_partner') {
-    await reDecryptRenderedMessages();
-  } else if (res.status === 'needs_setup' || res.status === 'needs_unlock') {
-    // Only auto-prompt once the welcome gate is dismissed or after short delay
-    const welcomeGate = document.getElementById('welcomeGateOverlay');
-    const isWelcomeOpen = welcomeGate && welcomeGate.style.display !== 'none';
-    if (isWelcomeOpen) {
-      const enterBtn = document.getElementById('enterChatBtn');
-      const openAfterEnter = () => {
-        setTimeout(() => {
-          if (currentE2EEMode === 'needs_setup' || currentE2EEMode === 'needs_unlock') {
-            openE2EEModal();
-          }
-        }, 500);
-      };
-      if (enterBtn) enterBtn.addEventListener('click', openAfterEnter, { once: true });
-    } else {
-      setTimeout(() => openE2EEModal(), 450);
-    }
-  }
-}
-
-async function onPartnerE2EEUpdated(data) {
-  if (!data || !data.e2eePublicKey || !window.E2EE) return;
-  if (partner) {
-    partner.e2eePublicKey = data.e2eePublicKey;
-    localStorage.setItem('cached_partner', JSON.stringify(partner));
-  }
-  const res = await window.E2EE.updatePartnerPublicKey(data.userId || partner?._id, data.e2eePublicKey);
-  if (res.ready) {
-    currentE2EEMode = 'ready';
-    await reDecryptRenderedMessages();
-    await syncNativePushBridge();
-    UI.showToast('End-to-End Encryption active 🔐', 'success', 2500);
-    if (document.getElementById('e2eeModal')?.style.display === 'flex') {
-      renderE2EEModalState();
-    }
-  }
-}
-
-function setupE2EEUI() {
-  const menuBtn = document.getElementById('e2eeMenuBtn');
-  const modal = document.getElementById('e2eeModal');
-  const closeBtn = document.getElementById('e2eeModalClose');
-  const submitBtn = document.getElementById('e2eePassphraseSubmitBtn');
-  const passInput = document.getElementById('e2eePassphraseInput');
-  const confirmInput = document.getElementById('e2eePassphraseConfirm');
-  const errEl = document.getElementById('e2eePassphraseError');
-  const revokeBtn = document.getElementById('e2eeRevokeSessionsBtn');
-
-  menuBtn?.addEventListener('click', () => {
-    settingsDropdown.style.display = 'none';
-    settingsBtn.classList.remove('active');
-    document.body.classList.remove('menu-open');
-    openE2EEModal();
-  });
-
-  const closeModal = () => {
-    if (modal) modal.style.display = 'none';
-  };
-  closeBtn?.addEventListener('click', closeModal);
-  modal?.addEventListener('click', (e) => {
-    if (e.target === modal) closeModal();
-  });
-
-  submitBtn?.addEventListener('click', async () => {
-    const pass = (passInput?.value || '').trim();
-    const confirm = (confirmInput?.value || '').trim();
-    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
-
-    if (pass.length < 4) {
-      if (errEl) { errEl.textContent = 'Passphrase must be at least 4 characters.'; errEl.style.display = 'block'; }
-      return;
-    }
-
-    if (currentE2EEMode === 'needs_setup' && pass !== confirm) {
-      if (errEl) { errEl.textContent = 'Passphrases do not match.'; errEl.style.display = 'block'; }
-      return;
-    }
-
-    submitBtn.disabled = true;
-    try {
-      let res;
-      if (currentE2EEMode === 'needs_setup') {
-        res = await window.E2EE.setupNewKeys(pass, currentUser, partner, getAuthHeaders);
-        UI.showToast('Encryption enabled 🔐', 'success', 2500);
-      } else {
-        res = await window.E2EE.unlockExistingKeys(pass, currentUser, partner);
-        UI.showToast('Messages unlocked 🔓', 'success', 2500);
-      }
-      currentE2EEMode = res.status;
-      await reDecryptRenderedMessages();
-      await syncNativePushBridge();
-      closeModal();
-    } catch (err) {
-      if (errEl) {
-        errEl.textContent = err.message || 'Encryption error';
-        errEl.style.display = 'block';
-      }
-    } finally {
-      submitBtn.disabled = false;
-    }
-  });
-
-  revokeBtn?.addEventListener('click', async () => {
-    revokeBtn.disabled = true;
-    try {
-      const res = await fetch('/api/auth/revoke-sessions', {
-        method: 'POST',
-        credentials: 'include',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
-      if (data.token) localStorage.setItem('chatToken', data.token);
-      await syncNativePushBridge();
-      UI.showToast('All other devices logged out 🛡️', 'success', 3000);
-    } catch (err) {
-      UI.showToast(err.message || 'Failed to revoke sessions', 'error');
-    } finally {
-      revokeBtn.disabled = false;
-    }
-  });
-}
-
 // ─── Expose to window ─────────────────────────────────────────────
 
 window.selectConversation = selectConversation;
@@ -3882,7 +3616,6 @@ window.Chat = {
   updateMessageReactions,
   onMessageDeleted,
   onThemeUpdated,
-  onPartnerE2EEUpdated,
   getPartner: () => partner,
   getCurrentUser: () => currentUser,
 };

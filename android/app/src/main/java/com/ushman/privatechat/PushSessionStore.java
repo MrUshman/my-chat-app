@@ -13,34 +13,29 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
  * Hardware-backed AndroidKeyStore + SharedPreferences & HTTPS REST helper
- * for closed-app E2EE push decryption, encrypted inline notification replies,
- * and call decline actions.
+ * for closed-app push notifications, inline notification replies, and call decline actions.
  */
 public final class PushSessionStore {
 
     private static final String PREFS_NAME = "PrivateChatPushPrefs";
     private static final String KEYSTORE_ALIAS = "PrivateChatPrefsAesKeyV1";
     private static final String KS_PREFIX = "ks1:";
-    private static final String E2EE_PREFIX = "e2ee:v1:";
 
     private static final String KEY_AUTH_TOKEN = "auth_token";
     private static final String KEY_SERVER_URL = "server_url";
     private static final String KEY_SELF_NAME = "self_name";
     private static final String KEY_FCM_TOKEN = "fcm_token";
-    private static final String KEY_SHARED_AES = "shared_e2ee_aes";
     private static final String KEY_MESSAGES_JSON = "notif_messages_json";
     private static final String KEY_PARTNER_NAME = "notif_partner_name";
     private static final String KEY_PENDING_ACTION = "pending_call_action";
@@ -51,7 +46,6 @@ public final class PushSessionStore {
 
     private static final int MAX_STACKED_MESSAGES = 8;
     private static final long PENDING_CALL_TTL_MS = 45000L;
-    private static final SecureRandom secureRandom = new SecureRandom();
 
     private PushSessionStore() {}
 
@@ -135,22 +129,9 @@ public final class PushSessionStore {
         editor.apply();
     }
 
-    public static void saveSharedE2EEKey(Context context, String sharedKeyBase64) {
-        SharedPreferences.Editor editor = prefs(context).edit();
-        if (sharedKeyBase64 != null && !sharedKeyBase64.isEmpty()) {
-            editor.putString(KEY_SHARED_AES, protectSecret(sharedKeyBase64));
-        }
-        editor.apply();
-    }
-
-    public static String getSharedE2EEKey(Context context) {
-        return unprotectSecret(prefs(context).getString(KEY_SHARED_AES, ""));
-    }
-
     public static void clearSession(Context context) {
         prefs(context).edit()
             .remove(KEY_AUTH_TOKEN)
-            .remove(KEY_SHARED_AES)
             .remove(KEY_SELF_NAME)
             .remove(KEY_MESSAGES_JSON)
             .remove(KEY_PARTNER_NAME)
@@ -172,56 +153,6 @@ public final class PushSessionStore {
             return "https://my-chat-app-87ys.onrender.com";
         }
         return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
-    }
-
-    public static String encryptE2EEText(Context context, String plainText) {
-        if (plainText == null || plainText.isEmpty()) return plainText;
-        String keyB64 = getSharedE2EEKey(context);
-        if (keyB64 == null || keyB64.isEmpty()) return plainText;
-
-        try {
-            byte[] keyBytes = Base64.decode(keyB64, Base64.DEFAULT);
-            if (keyBytes.length != 32) return plainText;
-            byte[] iv = new byte[12];
-            secureRandom.nextBytes(iv);
-
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(keyBytes, "AES"), new GCMParameterSpec(128, iv));
-            byte[] ct = cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8));
-            return E2EE_PREFIX
-                + Base64.encodeToString(iv, Base64.NO_WRAP)
-                + ":"
-                + Base64.encodeToString(ct, Base64.NO_WRAP);
-        } catch (Exception e) {
-            return plainText;
-        }
-    }
-
-    public static String decryptE2EEText(Context context, String value) {
-        if (value == null || !value.startsWith(E2EE_PREFIX)) return value;
-        String keyB64 = getSharedE2EEKey(context);
-        if (keyB64 == null || keyB64.isEmpty()) {
-            return "🔒 Encrypted message (Open app to unlock)";
-        }
-
-        try {
-            byte[] keyBytes = Base64.decode(keyB64, Base64.DEFAULT);
-            if (keyBytes.length != 32) {
-                return "🔒 Encrypted message (Open app to unlock)";
-            }
-            String rest = value.substring(E2EE_PREFIX.length());
-            int sep = rest.indexOf(':');
-            if (sep <= 0) return "🔒 Encrypted message";
-            byte[] iv = Base64.decode(rest.substring(0, sep), Base64.DEFAULT);
-            byte[] ct = Base64.decode(rest.substring(sep + 1), Base64.DEFAULT);
-
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(keyBytes, "AES"), new GCMParameterSpec(128, iv));
-            byte[] plain = cipher.doFinal(ct);
-            return new String(plain, StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            return "🔒 Encrypted message (Open app to unlock)";
-        }
     }
 
     public static void saveFcmToken(Context context, String token) {

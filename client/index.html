@@ -1024,13 +1024,6 @@
             </svg>
             <span>Fingerprint Lock 👆</span>
           </button>
-          <button id="e2eeMenuBtn" class="dropdown-item" role="menuitem">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            <span>End-to-End Encryption 🔒</span>
-          </button>
           <div class="dropdown-divider"></div>
           <button id="logoutBtn" class="dropdown-item logout-item" role="menuitem">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1541,54 +1534,6 @@
               <span>👆 Test Fingerprint Sensor</span>
             </button>
           </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- End-to-End Encryption Modal (Passphrase Setup / Unlock / Safety Number) -->
-  <div class="modal-overlay" id="e2eeModal" role="dialog" aria-modal="true" aria-label="End-to-End Encryption" style="display:none;">
-    <div class="profile-modal-card" style="max-width: 410px;">
-      <div class="profile-modal-header">
-        <h3 id="e2eeModalTitle">End-to-End Encryption 🔒</h3>
-        <button type="button" class="profile-modal-close" id="e2eeModalClose" aria-label="Close">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-      <div class="profile-modal-body" style="padding: 20px;">
-        <div id="e2eeStatusBanner" style="padding: 12px 14px; border-radius: 14px; background: rgba(139, 92, 246, 0.14); border: 1px solid rgba(167, 139, 250, 0.35); margin-bottom: 16px; font-size: 13px; color: #e2e8f0; line-height: 1.5;">
-          Messages are encrypted on your device before leaving. Only you and your partner can read them.
-        </div>
-
-        <div id="e2eePassphraseSection" style="display:none;">
-          <p id="e2eePassphraseHint" style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;"></p>
-          <div class="profile-field" style="margin-bottom: 12px;">
-            <label for="e2eePassphraseInput" style="font-size: 12px; color: var(--text-muted); display:block; margin-bottom:6px;">Secret Encryption Passphrase</label>
-            <input type="password" id="e2eePassphraseInput" placeholder="Min 4 characters (remember this!)" autocomplete="new-password" style="width:100%; padding:11px 13px; border-radius:12px; border:1px solid rgba(255,255,255,0.16); background:rgba(255,255,255,0.06); color:#fff; font-size:14px; outline:none;" />
-          </div>
-          <div class="profile-field" id="e2eePassphraseConfirmWrap" style="margin-bottom: 12px; display:none;">
-            <label for="e2eePassphraseConfirm" style="font-size: 12px; color: var(--text-muted); display:block; margin-bottom:6px;">Confirm Passphrase</label>
-            <input type="password" id="e2eePassphraseConfirm" placeholder="Re-enter passphrase" autocomplete="new-password" style="width:100%; padding:11px 13px; border-radius:12px; border:1px solid rgba(255,255,255,0.16); background:rgba(255,255,255,0.06); color:#fff; font-size:14px; outline:none;" />
-          </div>
-          <p id="e2eePassphraseError" style="display:none; font-size: 12px; color: #fca5a5; margin-bottom: 10px;"></p>
-          <button type="button" id="e2eePassphraseSubmitBtn" class="btn-profile-save" style="width: 100%; justify-content: center;">
-            <span>🔐 Enable / Unlock Encryption</span>
-          </button>
-        </div>
-
-        <div id="e2eeActiveSection" style="display:none;">
-          <div style="margin-bottom: 14px;">
-            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px; font-weight: 600;">60-Digit Safety Number (Verify with Partner)</div>
-            <div id="e2eeSafetyNumberBox" style="padding: 12px; border-radius: 12px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255,255,255,0.12); font-family: monospace; font-size: 13px; line-height: 1.7; color: #f5d0fe; text-align: center; letter-spacing: 1px; word-break: break-word;">
-              Waiting for partner to enable encryption...
-            </div>
-          </div>
-          <button type="button" id="e2eeRevokeSessionsBtn" class="btn-delete-option" style="width: 100%; justify-content: center; margin-top: 8px; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5;">
-            <span>🛡️ Logout All Other Devices</span>
-          </button>
         </div>
       </div>
     </div>
@@ -2148,10 +2093,9 @@
   <script src="/js/ui.js?v=53.0"></script>
   <script src="/js/emoji.js?v=53.0"></script>
   <script src="/js/media.js?v=53.0"></script>
-  <script src="/js/e2ee.js?v=58.0"></script>
-  <script src="/js/socket.js?v=58.0"></script>
-  <script src="/js/call.js?v=58.0"></script>
-  <script src="/js/chat.js?v=58.0"></script>
+  <script src="/js/socket.js?v=59.0"></script>
+  <script src="/js/call.js?v=59.0"></script>
+  <script src="/js/chat.js?v=59.0"></script>
   <script>
     (function () {
       var overlay = document.getElementById('welcomeGateOverlay');
