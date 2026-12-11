@@ -106,6 +106,7 @@ function applyCachedState() {
           renderMessage(msg, 'fragment', fragment);
         }
         chatMessages.appendChild(fragment);
+  refreshLegacyEncryptedNodes();
         oldestMessageId = validMessages[0]._id;
         scrollToBottom(false);
         if (!document.hidden && unreadMessageIds.length > 0) {
@@ -150,6 +151,7 @@ function clearAndRenderInitialMessages(messages) {
   }
 
   chatMessages.appendChild(fragment);
+  refreshLegacyEncryptedNodes();
 
   if (messages.length > 0) {
     oldestMessageId = messages[0]._id;
@@ -209,6 +211,7 @@ async function init() {
       }));
       updateMyProfileUI();
       setupNotificationPermission();
+      await tryInitLegacyE2EEDecryptor(user, partnerUser);
       syncNativePushBridge();
 
       // Sync theme with server
@@ -355,6 +358,7 @@ async function loadMessages(before = null, limit = 50) {
           chatMessages.scrollTop += delta;
         } else {
           chatMessages.appendChild(fragment);
+  refreshLegacyEncryptedNodes();
         }
 
         // Track oldest message ID for pagination
@@ -547,7 +551,10 @@ function renderMessage(msg, position = 'append', container = null) {
   let bubbleContent = '';
 
   if (msg.type === 'text') {
-    bubbleContent = `<div class="message-bubble">${escapeHtml(msg.text)}</div>`;
+    const rawText = msg.text;
+    const isLegacyEnc = typeof rawText === 'string' && rawText.startsWith('e2ee:v1:');
+    const displayText = isLegacyEnc ? (_legacyDecryptCache.get(rawText) || '🔒 Earlier encrypted message') : rawText;
+    bubbleContent = `<div class="message-bubble"${isLegacyEnc ? ` data-legacy-enc="${escapeHtml(rawText)}"` : ''}>${escapeHtml(displayText)}</div>`;
   } else if (msg.type === 'image') {
     const safeUrl = sanitizeMediaUrl(msg.mediaUrl);
     if (msg.mediaDeleted || !safeUrl) {
@@ -689,11 +696,14 @@ function renderMessage(msg, position = 'append', container = null) {
   if (msg.replyTo) {
     const rMsg = msg.replyTo;
     const rSenderName = rMsg.senderId?.displayName || rMsg.senderId?.username || 'User';
-    const rSnippet = rMsg.deletedForEveryone ? '🚫 Message deleted' : (rMsg.text || (rMsg.type === 'image' ? '📷 Photo' : rMsg.type === 'video' ? '🎥 Video' : '🎙️ Voice message'));
+    const rRaw = rMsg.text;
+    const rIsEnc = typeof rRaw === 'string' && rRaw.startsWith('e2ee:v1:');
+    const rResolved = rIsEnc ? (_legacyDecryptCache.get(rRaw) || '🔒 Earlier encrypted message') : rRaw;
+    const rSnippet = rMsg.deletedForEveryone ? '🚫 Message deleted' : (rResolved || (rMsg.type === 'image' ? '📷 Photo' : rMsg.type === 'video' ? '🎥 Video' : '🎙️ Voice message'));
     quotedCardHtml = `
       <div class="quoted-message-card" data-reply-id="${rMsg._id || ''}">
         <span class="quoted-sender-name">${escapeHtml(rSenderName)}</span>
-        <span class="quoted-snippet-text">${escapeHtml(rSnippet)}</span>
+        <span class="quoted-snippet-text"${rIsEnc ? ` data-legacy-enc="${escapeHtml(rRaw)}"` : ''}>${escapeHtml(rSnippet)}</span>
       </div>`;
   }
 
@@ -1864,12 +1874,17 @@ function setupPWAInstall() {
   const pwaBannerInstallBtn = document.getElementById('pwaBannerInstallBtn');
   const pwaBannerDismissBtn = document.getElementById('pwaBannerDismissBtn');
 
+  const LATEST_APK_URL = 'https://github.com/MrUshman/my-chat-app/releases/download/latest/app-debug.apk';
+  const isNativeApk = Boolean(window.Capacitor?.isNativePlatform?.());
+
   // Check if running in standalone mode (already installed as PWA)
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
-  if (isStandalone) {
-    if (pwaInstallMenuText) pwaInstallMenuText.textContent = 'App Installed ✓';
-    if (pwaInstallBanner) pwaInstallBanner.style.display = 'none';
+  if (pwaInstallMenuText) {
+    pwaInstallMenuText.textContent = isNativeApk ? 'Update App (APK) 📲' : 'Download / Update App 📲';
+  }
+  if ((isStandalone || isNativeApk) && pwaInstallBanner) {
+    pwaInstallBanner.style.display = 'none';
   }
 
   // Capture Chrome / Android beforeinstallprompt
@@ -1892,7 +1907,6 @@ function setupPWAInstall() {
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     if (pwaInstallBanner) pwaInstallBanner.style.display = 'none';
-    if (pwaInstallMenuText) pwaInstallMenuText.textContent = 'App Installed ✓';
     UI.showToast('Chat App Installed Successfully! ❤️', 'success');
   });
 
@@ -1916,32 +1930,23 @@ function setupPWAInstall() {
     localStorage.setItem('pwa_banner_dismissed', 'true');
   });
 
-  // Settings dropdown menu "Install App" button
-  pwaInstallMenuBtn?.addEventListener('click', async () => {
+  // Settings dropdown menu "Download / Update App" button — always downloads latest APK
+  pwaInstallMenuBtn?.addEventListener('click', () => {
     settingsDropdown.style.display = 'none';
     settingsBtn.classList.remove('active');
     document.body.classList.remove('menu-open');
     UI.vibrate(15);
 
-    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
-      UI.showToast('You are already using the installed App! ❤️', 'info');
-      return;
-    }
-
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      const choice = await deferredInstallPrompt.userChoice;
-      if (choice && choice.outcome === 'accepted') {
-        deferredInstallPrompt = null;
-      }
-    } else {
-      // If prompt is not available (e.g. iOS Safari or prompt already handled)
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-      if (isIOS) {
-        UI.showToast('iOS pe install karne ke liye: Share (⎋) dabayein aur "Add to Home Screen" chunein 📲', 'info', 5000);
-      } else {
-        UI.showToast('Chrome menu (⋮) dabayein aur "Install App" ya "Add to Home screen" chunein 📲', 'info', 4000);
-      }
+    UI.showToast('Downloading latest app APK... 📲', 'info', 3500);
+    const opened = window.open(LATEST_APK_URL, '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      const a = document.createElement('a');
+      a.href = LATEST_APK_URL;
+      a.rel = 'noopener noreferrer';
+      a.target = '_blank';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     }
   });
 }
@@ -2493,6 +2498,7 @@ async function onReconnect() {
       renderMessage(msg, 'append');
     }
     scrollToBottom(false);
+    refreshLegacyEncryptedNodes();
   } catch (err) {
     console.error('Reconnect re-fetch error:', err);
   }
@@ -3598,6 +3604,70 @@ function setupMobileBackButtonHandling() {
       } catch (e) {}
     }
   });
+}
+
+const _legacyDecryptCache = new Map();
+let _legacySharedAesKey = null;
+
+async function decryptLegacyE2EEValue(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith('e2ee:v1:')) return raw;
+  if (_legacyDecryptCache.has(raw)) return _legacyDecryptCache.get(raw);
+  if (!_legacySharedAesKey) return '🔒 Earlier encrypted message';
+  try {
+    const rest = raw.slice('e2ee:v1:'.length);
+    const sep = rest.indexOf(':');
+    if (sep <= 0) return '🔒 Earlier encrypted message';
+    const b64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const iv = b64ToBytes(rest.slice(0, sep));
+    const ct = b64ToBytes(rest.slice(sep + 1));
+    const plainBuf = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, _legacySharedAesKey, ct);
+    const decoded = new TextDecoder().decode(plainBuf);
+    _legacyDecryptCache.set(raw, decoded);
+    return decoded;
+  } catch (_) {
+    return '🔒 Earlier encrypted message';
+  }
+}
+
+async function tryInitLegacyE2EEDecryptor(user, partnerUser) {
+  try {
+    if (!window.indexedDB || !window.crypto?.subtle || !user?._id || !partnerUser?._id || !partnerUser?.e2eePublicKey) return;
+    const saved = await new Promise((resolve) => {
+      const req = window.indexedDB.open('PrivateChatE2EE', 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains('keys')) req.result.createObjectStore('keys');
+      };
+      req.onsuccess = () => {
+        try {
+          const tx = req.result.transaction('keys', 'readonly');
+          const g = tx.objectStore('keys').get(`kp_${user._id}`);
+          g.onsuccess = () => resolve(g.result || null);
+          g.onerror = () => resolve(null);
+        } catch (_) { resolve(null); }
+      };
+      req.onerror = () => resolve(null);
+    });
+    if (!saved || !saved.pkcs8Base64) return;
+    const pkcs8 = Uint8Array.from(atob(saved.pkcs8Base64), (c) => c.charCodeAt(0));
+    const privKey = await window.crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+    const pJwk = JSON.parse(partnerUser.e2eePublicKey);
+    const pubKey = await window.crypto.subtle.importKey('jwk', { kty: pJwk.kty, crv: pJwk.crv, x: pJwk.x, y: pJwk.y, ext: true }, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const bits = await window.crypto.subtle.deriveBits({ name: 'ECDH', public: pubKey }, privKey, 256);
+    const hkdfKey = await window.crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveBits']);
+    const salt = new TextEncoder().encode([user._id.toString(), partnerUser._id.toString()].sort().join(':'));
+    const aesBits = await window.crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info: new TextEncoder().encode('private-chat-e2ee-v1') }, hkdfKey, 256);
+    _legacySharedAesKey = await window.crypto.subtle.importKey('raw', aesBits, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    await refreshLegacyEncryptedNodes();
+  } catch (_) {}
+}
+
+async function refreshLegacyEncryptedNodes() {
+  if (!_legacySharedAesKey) return;
+  const nodes = document.querySelectorAll('[data-legacy-enc]');
+  for (const el of nodes) {
+    const raw = el.getAttribute('data-legacy-enc');
+    if (raw) el.textContent = await decryptLegacyE2EEValue(raw);
+  }
 }
 
 // ─── Expose to window ─────────────────────────────────────────────
